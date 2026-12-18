@@ -141,6 +141,8 @@ def _gemini_schema(schema: dict) -> dict:
 
 
 def _call(system: str, user: str) -> dict:
+    """Try the configured model, then the fallbacks. A retired model (404)
+    or an overloaded one (429/503) moves on to the next instead of waiting."""
     s = config.settings
     if not s.gemini_api_key:
         raise LLMError("Draft generation is not configured (GEMINI_API_KEY is missing).")
@@ -154,29 +156,26 @@ def _call(system: str, user: str) -> dict:
             "maxOutputTokens": 8192,
         },
     }
-    last_exc = None
-    for attempt in range(3):  # small retry for 429/5xx; the founder can also press Generate again
+    models = [s.llm_model] + [m for m in s.llm_fallback_models if m != s.llm_model]
+    busy = False
+    for model in models:
         try:
-            with httpx.Client(timeout=httpx.Timeout(90.0, connect=10.0), transport=_transport) as c:
-                r = c.post(GEMINI_URL.format(model=s.llm_model), json=body,
-                           headers={"x-goog-api-key": s.gemini_api_key})
-        except httpx.HTTPError as exc:
-            last_exc = exc
+            with httpx.Client(timeout=httpx.Timeout(45.0, connect=10.0), transport=_transport) as c:
+                r = c.post(GEMINI_URL.format(model=model), json=body, headers={"x-goog-api-key": s.gemini_api_key})
+        except httpx.HTTPError:
+            busy = True
             continue
         if r.status_code == 200:
             return r.json()
         if r.status_code in (401, 403):
             raise LLMError("Gemini rejected the API key. Check GEMINI_API_KEY.")
-        if r.status_code == 404:
-            raise LLMError(f"Gemini model '{s.llm_model}' was not found. Check LLM_MODEL.")
-        if r.status_code == 429 or r.status_code >= 500:
-            last_exc = r.status_code
-            time.sleep(2 * (attempt + 1))
+        if r.status_code in (404, 429) or r.status_code >= 500:
+            busy = busy or r.status_code != 404
             continue
         raise LLMError(f"Gemini returned an error ({r.status_code}). Try again.")
-    if isinstance(last_exc, int):
+    if busy:
         raise LLMError("Gemini is busy or over its free quota right now. Try again in a minute.")
-    raise LLMError("Could not reach Gemini. Try again.")
+    raise LLMError("No configured Gemini model is available. Check LLM_MODEL.")
 
 
 def _ollama_text(system: str, user: str) -> str:
