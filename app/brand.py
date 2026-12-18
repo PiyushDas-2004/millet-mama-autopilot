@@ -42,6 +42,9 @@ PRODUCT_ALIASES: dict[str, list[str]] = {
     "MM-GFT-08": ["gift box", "sankranti box"],
 }
 BAKED_SKUS = {"MM-RCH-01"}               # the only SKU whose facts say "Baked"
+NO_MAIDA_SKUS = {"MM-RCH-01", "MM-RCC-05"}  # the SKUs whose facts say "no maida"
+NO_MAIDA = re.compile(r"\bno maida\b|\bmaida[- ]free\b|\bwithout (?:any )?maida\b|\bzero maida\b", re.I)
+PROTEIN_CLAIM = re.compile(r"\bhigh[- ]protein\b|\bprotein[- ](?:rich|packed)\b|\bpacked with protein\b|\bloaded with protein\b|\bgreat source of protein\b", re.I)
 NO_REFINED_SUGAR_SKUS = {"MM-BCK-03"}     # the only SKU whose facts say this
 SWEETENED_SKUS = {"MM-BCK-03", "MM-RCC-05", "MM-GFT-08"}
 
@@ -270,6 +273,18 @@ def check(
                 add(Issue("FACT_BAKED", BLOCK, f"\"Baked\" used for {', '.join(others)}, which are not documented as baked. Only Ragi Chips are.", _excerpt(body, m)))
             elif others:
                 add(Issue("FACT_BAKED_CHECK", WARN, "\"Baked\" appears next to products that are not baked. Make sure it only describes Ragi Chips.", _excerpt(body, m)))
+    m = NO_MAIDA.search(body)
+    if m:
+        others = [s for s in mentioned if s not in NO_MAIDA_SKUS]
+        if others and not (set(mentioned) & NO_MAIDA_SKUS):
+            add(Issue("FACT_NO_MAIDA", BLOCK, f"\"No maida\" is only documented for Ragi Chips and Ragi Choco Cookies, not {', '.join(others)}.", _excerpt(body, m)))
+        elif others:
+            add(Issue("FACT_NO_MAIDA_CHECK", WARN, "\"No maida\" appears next to products where it isn't documented. Make sure it only describes Ragi Chips or Ragi Choco Cookies.", _excerpt(body, m)))
+        elif not mentioned and re.search(r"\b(?:all|every(?:thing)?|our snacks|our products)\b", low):
+            add(Issue("FACT_NO_MAIDA", BLOCK, "\"No maida\" is only documented for Ragi Chips and Ragi Choco Cookies, not every product.", _excerpt(body, m)))
+    m = PROTEIN_CLAIM.search(body)
+    if m:
+        add(Issue("FACT_PROTEIN", BLOCK, "Protein claim beyond the data. Only Ragi Chips list a fact: 5 g protein per pack.", _excerpt(body, m)))
     prices = product_prices or {}
     # A price must belong to a product the post mentions (or any product if it
     # names none), or be written in the founder's topic notes.

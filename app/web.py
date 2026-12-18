@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.sessions import SessionMiddleware
 
 from app import automation, config, db as dbmod, dispatcher, metrics, planning, services
@@ -356,7 +357,8 @@ def topic_page(topic_id: int, request: Request, db: Session = Depends(get_db), u
                       "attempts": p.delivery.attempt_log if p.delivery else [],
                       "perf": metrics.for_delivery(db, p.delivery) if p.delivery and p.delivery.status == "published" else None})
     suggested = to_local(t.suggested_at).strftime("%Y-%m-%dT%H:%M") if t.suggested_at else ""
-    default_channels = planning.PILLAR_CHANNELS.get(t.pillar, ["telegram", "email"])
+    # The two real publishing channels by default, plus the pillar's hand-posted ones.
+    default_channels = ["telegram", "email"] + [c for c in planning.PILLAR_CHANNELS.get(t.pillar, []) if c in MANUAL_CHANNELS]
     cap_prompt = request.session.pop("cap_prompt", None)
     return templates.TemplateResponse(request, "topic.html", _ctx(
         request, db, t=t, cards=cards, pillar=db.get(Pillar, t.pillar), suggested=suggested,
@@ -432,7 +434,9 @@ async def api_generate(topic_id: int, request: Request, db: Session = Depends(ge
     if isinstance(chans, str):
         chans = [chans]
     try:
-        posts = services.generate(db, t, list(chans))
+        # The model call can take seconds (Gemini) or minutes (local model):
+        # run it off the event loop so the scheduler tick is never blocked.
+        posts = await run_in_threadpool(services.generate, db, t, list(chans))
     except services.WorkflowError as e:
         return _fail(request, is_form, data, e, f"/topics/{topic_id}")
     errors = [f"{CHANNEL_LABELS[p.channel]}: {p.generation_error}" for p in posts if p.generation_error]

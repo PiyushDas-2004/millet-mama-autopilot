@@ -16,7 +16,7 @@
     <fieldset class="channels">
       <legend>Channels</legend>
       {% for c in API_CHANNELS %}
-      <label class="check"><input type="checkbox" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels or (c in ['telegram','email'] and not default_channels|select('in', API_CHANNELS)|list) }}> {{ CHANNEL_LABELS[c] }} <small class="muted">publishes automatically</small></label>
+      <label class="check"><input type="checkbox" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels }}> {{ CHANNEL_LABELS[c] }} <small class="muted">publishes automatically</small></label>
       {% endfor %}
       {% for c in MANUAL_CHANNELS %}
       <label class="check"><input type="checkbox" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels }}> {{ CHANNEL_LABELS[c] }} <small class="muted">drafted here, you post it</small></label>

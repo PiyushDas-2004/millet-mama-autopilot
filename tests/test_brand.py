@@ -141,3 +141,24 @@ def test_placeholder_blocks():
 def test_channel_limits():
     blocks, _ = codes("word " * 500, channel="discord")
     assert "CH_TOO_LONG" in blocks
+
+
+@pytest.mark.parametrize("text", [
+    "Our crunchy Millet Namkeen Mix. No maida, just good stuff.",
+    "Masala Jowar Puffs are maida-free.",
+])
+def test_no_maida_only_where_documented(text):
+    blocks, _ = codes(text)
+    assert "FACT_NO_MAIDA" in blocks
+
+
+def test_no_maida_ok_for_ragi_chips():
+    blocks, _ = codes("Ragi Chips: baked, no maida.")
+    assert "FACT_NO_MAIDA" not in blocks
+
+
+def test_protein_claims_blocked():
+    blocks, _ = codes("Ragi Chips are high protein!")
+    assert "FACT_PROTEIN" in blocks
+    ok, _ = codes("Ragi Chips have 5 g protein per pack.")
+    assert "FACT_PROTEIN" not in ok
