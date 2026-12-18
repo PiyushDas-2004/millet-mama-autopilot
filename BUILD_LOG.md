@@ -1,0 +1,134 @@
+# BUILD_LOG: Millet Mama marketing autopilot
+
+Pilgrim AI Intern Challenge, Track 01. Built by Piyush Das with Claude (implementation) and Codex (independent acceptance testing). This log is honest about what works, what doesn't, and where the AI was wrong.
+
+## 1. The problem, and who it's for
+
+Priya runs a six-person millet snack company. She is the bottleneck for marketing: posts happen at midnight when she remembers, Instagram went quiet for three weeks, LinkedIn has 11 posts, and 2,300 email subscribers haven't heard from the brand since Diwali. She has a few minutes a day, a part-time designer, and under ₹5,000 a month.
+
+What she needs is not "AI that writes posts". It is a system that:
+
+- shows the week and month at a glance and tells her what is short of her own goals (4 Instagram, 3 LinkedIn a week, a newsletter every two weeks);
+- turns a one-line idea into channel-shaped drafts in her brand voice, using only facts she can stand behind;
+- lets her approve the exact text in a click, or lets boring, safe posts go out on their own;
+- publishes on time when nobody is online, never twice, and never anything that breaks the "never say" rules;
+- tells her plainly what went out, what failed and why, and what did well.
+
+## 2. How it works
+
+```
+             ┌──────────────── Render (free web service) ────────────────┐
+ Browser ───►│ FastAPI app                                                │
+ (Priya /    │  pages + JSON API ─► services (topics, drafts, approve,   │
+  reviewer)  │                       schedule, cancel, retry)            │
+             │        │                    │                             │
+             │        ▼                    ▼                             │
+             │   brand.check  ◄──── llm.generate ──► Gemini API (free)   │
+             │   (hard rules,            (Ollama locally)                │
+             │    facts, format)                                         │
+             │        │                                                  │
+             │        ▼                                                  │
+             │  Postgres (Neon free): topics, posts, revisions,          │
+             │  deliveries, attempts, alerts, metrics, clicks            │
+             │        ▲                                                  │
+             │        │ claim due rows (conditional UPDATE)              │
+             │  dispatcher.tick ◄── POST /internal/tick ◄── cron-job.org │
+             │        │                  (every minute, secret header)   │
+             └────────┼──────────────────────────────────────────────────┘
+                      ├──► Telegram Bot API  (channel post)
+                      ├──► Brevo API          (newsletter email)
+                      └──► Discord API        (optional third channel)
+ Telegram webhook ──► /webhooks/telegram/<secret>  (channel posts, reaction counts)
+ Post readers ──────► /r/<code> tracked link ──► demo shop (click counted)
+```
+
+Data model: `Topic → Post` (one per channel) `→ Revision` (every AI draft and every human edit). `Post.approved_revision_id` pins the exact text approved. `Delivery` is the scheduled send of that revision; each provider call is an `Attempt`. `Alert`, `MetricSnapshot`, `LinkClick` and `ChannelState` feed the founder's screens.
+
+## 3. Key decisions
+
+| Decision | Chosen | Considered | Why |
+| --- | --- | --- | --- |
+| Real channels | **Telegram + Email (Brevo)**; Discord optional | Telegram + Discord, Telegram + LinkedIn, Telegram + Instagram | Email serves two company goals (newsletter, repeat purchase). Telegram stands in for the 900-member WhatsApp community; the brand guide treats them as one channel. |
+| LinkedIn / Instagram | **Drafted, scheduled and tracked here; Priya posts them** | Publish by API | Checked live on 19 Dec: LinkedIn Page posting and post metrics need the Community Management API, which LinkedIn only grants to registered businesses after review. Instagram needs a Meta app and an image pipeline. Drafting them still removes most of her work and keeps the goal tracker honest. |
+| Email provider | **Brevo** | Resend | Resend rejected the free `dpdns.org` domain ("We don't allow free public domains"). Brevo authenticated `news.milletmama.dpdns.org` (Brevo code, two DKIM records, DMARC). |
+| Domain | `milletmama.dpdns.org` (DigitalPlat, free) | Paid domain | Project must stay free. Cost: deliverability (see section 6). |
+| Backend | **Python FastAPI + SQLAlchemy** | Cloudflare Workers + D1 (TypeScript) | Workers had better free-tier uptime, but I must explain and change this code in the interview, and Python is my language. |
+| Scheduler | **External cron (cron-job.org) calls a secret-protected `/internal/tick` every minute** | In-process scheduler, GitHub Actions cron, Upstash QStash | An in-process timer dies when the free host sleeps. GitHub Actions cron can be 10–30 minutes late. The minute ping also keeps the free Render instance awake. The database, not the cron, holds the schedule, so a missed ping only delays a send. |
+| Database | **Neon Postgres (free)**; SQLite locally | Supabase | Supabase free projects pause after inactivity; reviewers may come back weeks later. |
+| Draft writer | **Gemini (free tier) in production, local Gemma via Ollama for development** | Claude API | Keeps the project free and saves the free quota for real use. |
+| Approval | **Approval binds to one exact revision.** Editing an approved or scheduled post creates a new revision, clears the approval and cancels the pending send. | Approve the post as a whole | Prevents approving one text and publishing another (ACCEPTANCE A05). |
+| Low-risk automation | **Autopilot (off by default)**: approves and schedules only fresh AI drafts in Millet 101 / Snack moments / Behind the scenes, with no numbers, prices, offers, placeholders or customer content, zero brand warnings, AI risk "low". Never for newsletters, LinkedIn or Instagram. | AI risk score alone; approved templates | Every condition is a rule a person can read and test. The publish-time brand check still runs. |
+| Timezone | Stored in UTC, shown and entered in Asia/Kolkata | Browser timezone | One unambiguous business timezone for a Pune company. |
+
+## 4. Publishing, failures, retries and duplicates
+
+The dispatcher runs every minute and does, in order:
+
+1. **Late sends**: anything more than 30 minutes overdue (the scheduler was down) is held as *Missed* with an alert, not fired late.
+2. **Crash recovery**: a delivery stuck in *Publishing* past its 2-minute lease, with an attempt recorded as in flight, means the worker died mid-call. It is treated as *ambiguous* (below), never blindly re-sent.
+3. **Claim**: due deliveries move to *Publishing* with a conditional `UPDATE … WHERE status IN ('scheduled','retry_wait')`. Only one tick can win the row, so overlapping ticks cannot double-send.
+4. **Guard**: the delivery must still point at the approved revision, and the rendered text (with the real tracked link) must pass the brand checker again. Otherwise *Blocked*, with an alert, and no provider call.
+5. **Attempt record**: written and committed before the provider call.
+6. **Outcome**:
+
+| Provider answer | What happens |
+| --- | --- |
+| Success | *Published*, with the provider's message id and link. Alerts resolve. |
+| Rate limited (429) | Wait the provider's `retry_after`, then retry. |
+| Never reached the provider (connect error), or a gateway error | Retry with backoff 1, 2, 4, 8 minutes, up to 5 attempts, then *Failed* with an alert. |
+| Token rejected (401) / bot lost rights (403) / channel missing | *Failed*, channel marked as needing reconnection, clear action in the alert. No retry loop against a dead token. After reconnecting, Priya presses **Retry**. |
+| Content rejected (400) | *Failed*: "edit the post and approve again". |
+| **Ambiguous** (timeout after the request was sent, 500/504, worker crash) | **Never blindly re-sent.** Telegram: matched against `channel_post` updates from our webhook; if found, *Published*; otherwise *Check needed* with "It is live" / "Retry" buttons. Discord: re-sent with the same `nonce` + `enforce_nonce` inside Discord's dedupe window; after it, channel history is read first. Email: every message is tagged with the delivery key; a retry reads Brevo's event log and skips recipients already accepted; if the log can't be read, *Check needed*. |
+
+Failures on one channel never affect the other: each channel is its own delivery.
+
+## 5. Cases handled (and tested)
+
+`tests/` has 77 automated tests. The mapping to `coordination/ACCEPTANCE.md`:
+
+- **P01 / A09**: schedule both channels ten minutes ahead, nothing sends early, both publish once on time, a second tick does not resend; a double claim is impossible.
+- **P03 / A10 / A11**: revoked Telegram token fails visibly with a reconnect action while Discord publishes; rate limit retries; transient errors give up after 5 attempts; after reconnect, Retry sends exactly one post.
+- **A12**: Telegram timeout is held, then auto-reconciled from the webhook; connect errors retry safely; Discord timeout re-sent with the same nonce creates one message; after the window, history is read and no third POST is made; worker crash mid-send is held; email partial failure resumes without duplicates; unreadable email log holds the send.
+- **A13**: permanent rejection stops and does not leak the token.
+- **A04 / A05 / A20**: unapproved posts can't be scheduled; editing after scheduling cancels and needs re-approval; cancel races a running send safely; cancelled posts never send.
+- **A08**: past times are rejected with the time shown in IST; late jobs are held.
+- **A14 / V01–V06**: health claims (including "keeps blood sugar in check", "good for digestion"), weight loss ("drop a kilo"), sugar-free (all three sweetened SKUs and the "no refined sugar so basically sugar-free" paraphrase), customer content without written permission, competitor names, "baked" for puffed/roasted products, "no maida" where undocumented, protein claims, unsourced prices / offers / years, and `[[confirm: …]]` placeholders all block publishing, both on AI drafts and on human edits, and again at send time.
+- **V07–V11**: style warnings (avoid-list words, ALL CAPS, >2 emojis, >5 hashtags), newsletter subject under 50 characters, LinkedIn 120–250 words in first person, Instagram 3–5 hashtags, no Hinglish outside Instagram/Telegram, Telegram once a week (warns, with an explicit override so the reviewer's test is never blocked by our own earlier test posts).
+- **A16**: "not measured" shows as a dash, never as zero; link-preview crawlers are not counted as clicks.
+- **A18**: empty and duplicate topics are rejected with a reason; an AI failure keeps the topic and says what to do.
+- **A19**: pillar mix uses largest-remainder rounding so uneven months don't lose posts; suggestions come from the pillars furthest below target.
+
+Cases we found ourselves: the brand guide's one-Telegram-post-a-week rule would have blocked Pilgrim's own test after our test posts (now a warning with override); Telegram's and Discord's link previews would have fetched our tracked links and inflated clicks (previews disabled, crawler user agents ignored); a "Send now" scheduled in the same second as the tick.
+
+## 6. What didn't work, and where I corrected the AI
+
+- **LinkedIn**: the first plan treated LinkedIn as a possible starting channel. Checked live on 19 Dec in the developer portal: Page posting and post metrics require the Community Management API, which needs a registered legal business and a review. Fictional Millet Mama can't honestly pass that. LinkedIn became a drafted channel.
+- **Resend refused the free domain**: switched to Brevo, which authenticated it.
+- **Free domain → spam folder**: the first real newsletter was *delivered* (Brevo log: requested 1, delivered 1) but landed in Gmail spam: brand-new domain, free public suffix, shared IPs, and links that pointed at `localhost` from a local run. Reviewers are told to check spam. The real fix is a paid domain with some sending history.
+- **The model was wrong about facts**: a real draft called Millet Namkeen Mix "no maida"; the data only says that about Ragi Chips and Ragi Choco Cookies. Added a rule that blocks it. The AI's own "risk: low" label also said "no prices" on a draft that had a price, which is why the label is only one of several autopilot conditions, never the decider.
+- **Retired model**: `gemini-2.5-flash` now returns 404 "no longer available to new users", and `gemini-flash-latest` returned 503 under load. Default is now `gemini-3.5-flash-lite` with a fallback chain.
+- **Bugs caught by tests**: editing a just-scheduled post didn't cancel it (the new delivery wasn't linked back to its post in memory); the brand checker missed "keeps your blood sugar in check" and accepted ₹149 for the cookies because it was another product's price.
+- **Bug caught by watching logs**: generation ran inside an async handler and blocked the whole server, including the scheduler tick, for the length of a model call. Moved to a worker thread.
+- **Brevo idempotency**: the docs show an `IdempotencyKey` header only as an example, with no promised behaviour, so the app does not rely on it; it reconciles from Brevo's event log instead.
+
+## 7. What's missing or fragile, and what I'd do next
+
+- **Deliverability**: free domain means spam folder for new recipients. Next: a paid domain, a branded link domain, a few weeks of low-volume sending.
+- **LinkedIn / Instagram by API**: apply for LinkedIn Community Management (real business) and set up a Meta app with an image step; the drafting, approval and calendar are already in place.
+- **Images**: Instagram drafts come with a one-line brief for the designer, not an image.
+- **Single shared login**: fine for a founder and reviewers; real use needs per-user accounts and an audit of who approved what (approvals already record founder vs autopilot).
+- **Schema changes** use `create_all`; a real deployment would add Alembic migrations.
+- **Telegram metrics** are reaction counts only; the Bot API has no view counts.
+- **Free hosting**: Render's free instance can cold-start if the cron stops; the database keeps the schedule, so the cost is lateness, and sends more than 30 minutes late are held rather than fired.
+
+## 8. Rough running cost
+
+| Item | Cost |
+| --- | --- |
+| Render web service (free) | ₹0 |
+| Neon Postgres (free) | ₹0 |
+| cron-job.org | ₹0 |
+| Brevo (free: 300 emails/day) | ₹0 at test volume; the real 2,300-person list fortnightly fits in the free daily limit if split over 8 days, or about ₹800–1,500/month on a starter plan |
+| Gemini (free tier) | ₹0; on paid pricing, about ₹0.05–0.2 per draft, so under ₹50/month for ~100 drafts |
+| Domain (DigitalPlat free) | ₹0; a real `.in`/`.com` is about ₹150–900/year |
+| **Total** | **₹0 for the demo**; well under the ₹5,000/month budget in real use |
