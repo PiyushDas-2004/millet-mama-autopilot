@@ -8,7 +8,7 @@ import pytest
 os.environ.update({
     "APP_PASSWORD": "test-pass", "SESSION_SECRET": "s", "TICK_SECRET": "tick",
     "PUBLIC_BASE_URL": "https://mm.example", "DISPLAY_TZ": "Asia/Kolkata",
-    "ANTHROPIC_API_KEY": "", "TELEGRAM_BOT_TOKEN": "123:abc", "TELEGRAM_CHAT_ID": "@mm_test",
+    "GEMINI_API_KEY": "", "TELEGRAM_BOT_TOKEN": "123:abc", "TELEGRAM_CHAT_ID": "@mm_test",
     "TELEGRAM_WEBHOOK_SECRET": "whsec", "DISCORD_BOT_TOKEN": "dtok", "DISCORD_CHANNEL_ID": "555",
     "DATABASE_URL": "",
 })

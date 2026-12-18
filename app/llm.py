@@ -1,4 +1,4 @@
-"""Draft generation with Claude (Anthropic Python SDK, structured JSON output).
+"""Draft generation with Google Gemini (REST API, JSON output constrained by a schema).
 
 The model writes; app/brand.py decides what may be published. The prompt
 carries the brand guide, the product table and the channel format, and tells
@@ -10,10 +10,14 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-import anthropic
+import time
+
+import httpx
 
 from app import config
 from app.seed import brand_voice_text, company_profile_text
+
+_transport: httpx.BaseTransport | None = None  # tests can inject a MockTransport
 
 CHANNEL_SPECS = {
     "telegram": (
@@ -123,48 +127,72 @@ def build_prompt(topic, pillar, channel: str, products, focus_product=None) -> t
     return system, user
 
 
-def _client() -> anthropic.Anthropic:
-    if not config.settings.anthropic_api_key:
-        raise LLMError("Draft generation is not configured (ANTHROPIC_API_KEY is missing).")
-    return anthropic.Anthropic(api_key=config.settings.anthropic_api_key, timeout=90.0, max_retries=2)
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
-def _call(client: anthropic.Anthropic, system: str, user: str, with_fallbacks: bool):
-    kwargs = dict(
-        model=config.settings.llm_model,
-        max_tokens=16000,
-        system=system,
-        messages=[{"role": "user", "content": user}],
-        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
-    )
-    if with_fallbacks:
-        return client.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
-    return client.messages.create(**kwargs)
+def _gemini_schema(schema: dict) -> dict:
+    """Gemini's responseSchema is an OpenAPI subset: no additionalProperties."""
+    out = {k: v for k, v in schema.items() if k != "additionalProperties"}
+    if "properties" in out:
+        out["properties"] = {k: _gemini_schema(v) for k, v in out["properties"].items()}
+    if "items" in out:
+        out["items"] = _gemini_schema(out["items"])
+    return out
+
+
+def _call(system: str, user: str) -> dict:
+    s = config.settings
+    if not s.gemini_api_key:
+        raise LLMError("Draft generation is not configured (GEMINI_API_KEY is missing).")
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "responseSchema": _gemini_schema(SCHEMA),
+            "temperature": 0.7,
+            "maxOutputTokens": 8192,
+        },
+    }
+    last_exc = None
+    for attempt in range(3):  # small retry for 429/5xx; the founder can also press Generate again
+        try:
+            with httpx.Client(timeout=httpx.Timeout(90.0, connect=10.0), transport=_transport) as c:
+                r = c.post(GEMINI_URL.format(model=s.llm_model), json=body,
+                           headers={"x-goog-api-key": s.gemini_api_key})
+        except httpx.HTTPError as exc:
+            last_exc = exc
+            continue
+        if r.status_code == 200:
+            return r.json()
+        if r.status_code in (401, 403):
+            raise LLMError("Gemini rejected the API key. Check GEMINI_API_KEY.")
+        if r.status_code == 404:
+            raise LLMError(f"Gemini model '{s.llm_model}' was not found. Check LLM_MODEL.")
+        if r.status_code == 429 or r.status_code >= 500:
+            last_exc = r.status_code
+            time.sleep(2 * (attempt + 1))
+            continue
+        raise LLMError(f"Gemini returned an error ({r.status_code}). Try again.")
+    if isinstance(last_exc, int):
+        raise LLMError("Gemini is busy or over its free quota right now. Try again in a minute.")
+    raise LLMError("Could not reach Gemini. Try again.")
 
 
 def generate(topic, pillar, channel: str, products, focus_product=None) -> Draft:
     system, user = build_prompt(topic, pillar, channel, products, focus_product)
-    client = _client()
-    try:
-        try:
-            resp = _call(client, system, user, with_fallbacks=True)
-        except anthropic.BadRequestError as e:
-            if "fallback" not in str(e).lower():
-                raise
-            resp = _call(client, system, user, with_fallbacks=False)
-    except anthropic.AuthenticationError:
-        raise LLMError("The AI provider rejected the API key. Check ANTHROPIC_API_KEY.")
-    except anthropic.RateLimitError:
-        raise LLMError("The AI provider is rate limiting us. Try again in a minute.")
-    except anthropic.APIStatusError as e:
-        raise LLMError(f"The AI provider returned an error ({e.status_code}). Try again.")
-    except anthropic.APIConnectionError:
-        raise LLMError("Could not reach the AI provider. Try again.")
-    if resp.stop_reason == "refusal":
-        raise LLMError("The AI declined to write this post. Rephrase the topic and try again.")
-    if resp.stop_reason == "max_tokens":
+    resp = _call(system, user)
+    if (resp.get("promptFeedback") or {}).get("blockReason"):
+        raise LLMError("Gemini declined this topic. Rephrase it and try again.")
+    cands = resp.get("candidates") or []
+    if not cands:
+        raise LLMError("Gemini returned no draft. Try again.")
+    finish = cands[0].get("finishReason", "")
+    if finish in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION"):
+        raise LLMError("Gemini declined to write this post. Rephrase the topic and try again.")
+    if finish == "MAX_TOKENS":
         raise LLMError("The AI response was cut off. Try again.")
-    text = next((b.text for b in resp.content if getattr(b, "type", "") == "text"), "")
+    text = "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []))
     try:
         data = json.loads(text)
         draft = Draft(
