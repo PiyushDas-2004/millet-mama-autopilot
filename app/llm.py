@@ -179,8 +179,28 @@ def _call(system: str, user: str) -> dict:
     raise LLMError("Could not reach Gemini. Try again.")
 
 
-def generate(topic, pillar, channel: str, products, focus_product=None) -> Draft:
-    system, user = build_prompt(topic, pillar, channel, products, focus_product)
+def _ollama_text(system: str, user: str) -> str:
+    """Local model via Ollama (development and testing, no quota used).
+    Ollama's `format` accepts a JSON schema and constrains the output to it."""
+    s = config.settings
+    try:
+        with httpx.Client(timeout=httpx.Timeout(300.0, connect=5.0), transport=_transport) as c:
+            r = c.post(f"{s.ollama_url}/api/chat", json={
+                "model": s.ollama_model,
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                "format": SCHEMA,
+                "stream": False,
+                "think": False,
+                "options": {"temperature": 0.7},
+            })
+    except httpx.HTTPError:
+        raise LLMError("Could not reach the local model (is Ollama running?).")
+    if r.status_code != 200:
+        raise LLMError(f"The local model returned an error ({r.status_code}).")
+    return (r.json().get("message") or {}).get("content", "")
+
+
+def _gemini_text(system: str, user: str) -> str:
     resp = _call(system, user)
     if (resp.get("promptFeedback") or {}).get("blockReason"):
         raise LLMError("Gemini declined this topic. Rephrase it and try again.")
@@ -192,7 +212,15 @@ def generate(topic, pillar, channel: str, products, focus_product=None) -> Draft
         raise LLMError("Gemini declined to write this post. Rephrase the topic and try again.")
     if finish == "MAX_TOKENS":
         raise LLMError("The AI response was cut off. Try again.")
-    text = "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []))
+    return "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []))
+
+
+def generate(topic, pillar, channel: str, products, focus_product=None) -> Draft:
+    system, user = build_prompt(topic, pillar, channel, products, focus_product)
+    if config.settings.llm_provider == "ollama":
+        text = _ollama_text(system, user)
+    else:
+        text = _gemini_text(system, user)
     try:
         data = json.loads(text)
         draft = Draft(

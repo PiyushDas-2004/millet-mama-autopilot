@@ -6,6 +6,23 @@ from dataclasses import dataclass, field
 from zoneinfo import ZoneInfo
 
 
+def _load_dotenv(path: str = ".env") -> None:
+    """Local runs only: read KEY=VALUE lines from .env without overriding real env vars."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip(), v.strip())
+
+
+if os.environ.get("APP_ENV") != "test":
+    _load_dotenv()
+
+
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
@@ -19,7 +36,11 @@ class Settings:
     public_base_url: str = field(default_factory=lambda: _env("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/"))
     display_tz_name: str = field(default_factory=lambda: _env("DISPLAY_TZ", "Asia/Kolkata"))
 
+    # gemini (deployed, free tier) | ollama (local development, no quota)
+    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "gemini").lower())
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
+    ollama_url: str = field(default_factory=lambda: _env("OLLAMA_URL", "http://localhost:11434").rstrip("/"))
+    ollama_model: str = field(default_factory=lambda: _env("OLLAMA_MODEL", "gemma4:e4b"))
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL", "gemini-2.5-flash"))
 
     telegram_bot_token: str = field(default_factory=lambda: _env("TELEGRAM_BOT_TOKEN"))
@@ -29,9 +50,9 @@ class Settings:
     discord_bot_token: str = field(default_factory=lambda: _env("DISCORD_BOT_TOKEN"))
     discord_channel_id: str = field(default_factory=lambda: _env("DISCORD_CHANNEL_ID"))
 
-    resend_api_key: str = field(default_factory=lambda: _env("RESEND_API_KEY"))
-    email_from: str = field(default_factory=lambda: _env("EMAIL_FROM"))  # e.g. Millet Mama <hello@news.example.dpdns.org>
-    resend_webhook_secret: str = field(default_factory=lambda: _env("RESEND_WEBHOOK_SECRET"))
+    brevo_api_key: str = field(default_factory=lambda: _env("BREVO_API_KEY"))
+    email_from_name: str = field(default_factory=lambda: _env("EMAIL_FROM_NAME", "Millet Mama"))
+    email_from_address: str = field(default_factory=lambda: _env("EMAIL_FROM_ADDRESS"))
 
     # Delivery policy
     max_attempts: int = 5

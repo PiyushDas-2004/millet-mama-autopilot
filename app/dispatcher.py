@@ -27,6 +27,7 @@ from sqlalchemy.orm import Session
 from app import config
 from app.channels import PUBLISHERS
 from app.channels import discord as discord_ch
+from app.channels import email as email_ch
 from app.channels.base import (
     AMBIGUOUS, AUTH, CONFIG, PERMANENT, PERMISSION, RATE_LIMITED, RETRYABLE,
     SUCCESS, PublishResult, text_hash,
@@ -35,7 +36,7 @@ from app.content import build_payload, check_revision, render
 from app.db import utcnow
 from app.models import (
     API_CHANNELS, CHANNEL_LABELS, MANUAL_CHANNELS, Alert, Attempt, ChannelState, Delivery,
-    EmailMessage, MetricSnapshot, Revision, Setting, TelegramChannelPost,
+    MetricSnapshot, Revision, Setting, TelegramChannelPost,
 )
 
 log = logging.getLogger("dispatcher")
@@ -185,6 +186,7 @@ def publish(db: Session, d: Delivery, now: datetime) -> None:
         add_alert(db, "error", f"{_label(d)} was blocked by a brand rule and not sent.", d.channel, d.id)
         return
     payload = build_payload(db, post, rev)
+    payload["attempt"] = d.attempts
     text = payload["text"]
     d.sent_body = text
     if d.first_attempt_at is None:
@@ -224,8 +226,6 @@ def _apply(db: Session, d: Delivery, att: Attempt, r: PublishResult, text: str, 
         d.status, d.provider_message_id, d.provider_url = "published", r.message_id, r.url
         d.published_at, d.error_kind, d.error_message, d.lease_until = now, None, None, None
         d.post.status = "published"
-        for sub_id, eid in r.extra.get("email_ids", []):
-            db.add(EmailMessage(delivery_id=d.id, subscriber_id=sub_id, provider_email_id=eid))
         resolve_alerts(db, d.id)
         set_channel_state(db, d.channel, "ok", "Last send succeeded")
         db.commit()
@@ -318,12 +318,16 @@ def _maybe_refresh_metrics(db: Session, now: datetime, every_minutes: int = 10) 
     if key and key.value and now - datetime.fromisoformat(key.value) < timedelta(minutes=every_minutes):
         return
     db.merge(Setting(key="metrics_last_run", value=now.isoformat()))
-    if not discord_ch.configured():
-        return
     recent = db.scalars(select(Delivery).where(
-        Delivery.channel == "discord", Delivery.status == "published",
-        Delivery.published_at >= now - timedelta(days=14))).all()
+        Delivery.status == "published", Delivery.published_at >= now - timedelta(days=14),
+        Delivery.channel.in_(("discord", "email")))).all()
     for d in recent[:30]:
-        count = discord_ch.reaction_count(d.provider_message_id or "")
-        if count is not None:
-            db.add(MetricSnapshot(delivery_id=d.id, metric="reactions", value=count, source="discord_api", fetched_at=now))
+        if d.channel == "discord" and discord_ch.configured():
+            count = discord_ch.reaction_count(d.provider_message_id or "")
+            if count is not None:
+                db.add(MetricSnapshot(delivery_id=d.id, metric="reactions", value=count, source="discord_api", fetched_at=now))
+        elif d.channel == "email" and email_ch.configured():
+            counts = email_ch.event_counts(d.idempotency_key)
+            if counts is not None:
+                for k, v in counts.items():
+                    db.add(MetricSnapshot(delivery_id=d.id, metric=f"email_{k}", value=v, source="brevo_events", fetched_at=now))

@@ -211,21 +211,8 @@ class Subscriber(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
-class EmailMessage(Base):
-    """One recipient's copy of a newsletter delivery, keyed by Resend's email id."""
-    __tablename__ = "email_messages"
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    delivery_id: Mapped[int] = mapped_column(ForeignKey("deliveries.id"), index=True)
-    subscriber_id: Mapped[int] = mapped_column(ForeignKey("subscribers.id"))
-    provider_email_id: Mapped[str] = mapped_column(String(64), unique=True)
-    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    clicked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    bounced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-
 class WebhookEvent(Base):
-    """Seen webhook ids, so provider retries are processed once."""
+    """Seen webhook update ids (Telegram), so redelivered updates are processed once."""
     __tablename__ = "webhook_events"
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
     received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

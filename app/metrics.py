@@ -6,8 +6,9 @@ Measures we can actually get:
 - Reactions: Discord (read from the message), Telegram (reaction-count
   updates from the webhook, admin bot only; Telegram can delay them by
   minutes). Telegram view counts are not available through the Bot API.
-- Email: delivered / opened / clicked / bounced from Resend webhooks. Opens
-  are inflated by mail privacy proxies, so clicks are the headline.
+- Email: accepted / delivered / opened / clicked / bounced from Brevo's event
+  log for the delivery's tag. Opens are inflated by mail privacy proxies, so
+  clicks are the headline.
 - LinkedIn / Instagram: posted by hand, so only clicks are unavailable too;
   the founder can see native stats on the platform.
 """
@@ -16,7 +17,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Delivery, EmailMessage, LinkClick, MetricSnapshot
+from app.models import Delivery, LinkClick, MetricSnapshot
 
 BOT_UA = ("telegrambot", "discordbot", "facebookexternalhit", "twitterbot", "slackbot", "linkedinbot",
           "whatsapp", "googlebot", "bingbot", "preview", "crawler", "spider")
@@ -46,14 +47,19 @@ def for_delivery(db: Session, d: Delivery) -> dict:
     if d.channel == "telegram":
         out["notes"].append("Telegram views are not available through the Bot API.")
     if d.channel == "email":
-        msgs = db.scalars(select(EmailMessage).where(EmailMessage.delivery_id == d.id)).all()
-        out["email"] = {
-            "sent": len(msgs),
-            "delivered": sum(1 for m in msgs if m.delivered_at),
-            "opened": sum(1 for m in msgs if m.opened_at),
-            "clicked": sum(1 for m in msgs if m.clicked_at),
-            "bounced": sum(1 for m in msgs if m.bounced_at),
-        }
+        snaps = db.scalars(select(MetricSnapshot).where(MetricSnapshot.delivery_id == d.id,
+                                                       MetricSnapshot.metric.like("email_%"))
+                           .order_by(MetricSnapshot.fetched_at.desc())).all()
+        latest: dict[str, int] = {}
+        for snap in snaps:
+            latest.setdefault(snap.metric[len("email_"):], snap.value)
+        if latest:
+            out["email"] = {"accepted": latest.get("requests", 0), "delivered": latest.get("delivered", 0),
+                            "opened": latest.get("opened", 0), "clicked": latest.get("clicks", 0),
+                            "bounced": latest.get("hardBounces", 0) + latest.get("softBounces", 0),
+                            "at": snaps[0].fetched_at}
+        else:
+            out["notes"].append("Brevo email events not fetched yet (checked every 10 minutes).")
     if d.channel in ("linkedin", "instagram"):
         out["notes"].append("Posted by hand: see likes and comments on the platform itself.")
     known = [v for v in (out["clicks"], out["reactions"]) if v is not None]

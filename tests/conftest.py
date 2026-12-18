@@ -6,11 +6,12 @@ import httpx
 import pytest
 
 os.environ.update({
+    "APP_ENV": "test", "LLM_PROVIDER": "gemini",
     "APP_PASSWORD": "test-pass", "SESSION_SECRET": "s", "TICK_SECRET": "tick",
     "PUBLIC_BASE_URL": "https://mm.example", "DISPLAY_TZ": "Asia/Kolkata",
     "GEMINI_API_KEY": "", "TELEGRAM_BOT_TOKEN": "123:abc", "TELEGRAM_CHAT_ID": "@mm_test",
     "TELEGRAM_WEBHOOK_SECRET": "whsec", "DISCORD_BOT_TOKEN": "dtok", "DISCORD_CHANNEL_ID": "555",
-    "DATABASE_URL": "",
+    "DATABASE_URL": "", "BREVO_API_KEY": "bkey", "EMAIL_FROM_ADDRESS": "hello@news.example.org",
 })
 
 from app import config, db as dbmod, llm  # noqa: E402
@@ -26,6 +27,9 @@ class FakeProviders:
         self.discord_script = []
         self.calls = []             # (provider, method, path, json)
         self.discord_messages = []  # messages "in the channel"
+        self.brevo_script = []
+        self.brevo_accepted = []    # (email, tag) Brevo has accepted
+        self.brevo_events_ok = True
         self._next_id = 1000
 
     def _id(self):
@@ -56,6 +60,22 @@ class FakeProviders:
                 step = self.telegram_script.pop(0) if self.telegram_script else self.ok_telegram
                 return step(request) if callable(step) else step
             return httpx.Response(200, json={"ok": True, "result": True})
+        if "api.brevo.com" in url:
+            path = request.url.path
+            self.calls.append(("brevo", request.method, path, payload))
+            if path.endswith("/smtp/email"):
+                if self.brevo_script:
+                    step = self.brevo_script.pop(0)
+                    return step(request) if callable(step) else step
+                self.brevo_accepted.append((payload["to"][0]["email"], payload["tags"][0]))
+                return httpx.Response(201, json={"messageId": f"<{self._id()}@relay>"})
+            if path.endswith("/smtp/statistics/events"):
+                if not self.brevo_events_ok:
+                    return httpx.Response(500, json={"code": "error", "message": "down"})
+                tag = request.url.params.get("tags")
+                return httpx.Response(200, json={"events": [{"email": e, "event": "requests", "messageId": "x", "date": "2026-12-19"}
+                                                             for e, t in self.brevo_accepted if t == tag]})
+            return httpx.Response(200, json={"domains": []})
         if "discord.com" in url:
             path = request.url.path
             self.calls.append(("discord", request.method, path, payload))
@@ -76,7 +96,8 @@ class FakeProviders:
         return httpx.Response(404)
 
     def sends(self, provider):
-        return [c for c in self.calls if c[0] == provider and c[1] == "POST" and (c[2] == "sendMessage" or str(c[2]).endswith("/messages"))]
+        return [c for c in self.calls if c[0] == provider and c[1] == "POST"
+                and (c[2] == "sendMessage" or str(c[2]).endswith("/messages") or str(c[2]).endswith("/smtp/email"))]
 
 
 @pytest.fixture
@@ -100,6 +121,15 @@ def db(tmp_path):
 
 
 SAFE_BODY = {
+    "email": ("Hello from the Millet Mama kitchen. This fortnight we kept thinking about the 4pm desk slump, "
+              "that moment when the brain wants something crunchy and the drawer is empty. Our fix is simple: "
+              "keep a pack of Ragi Chips Classic Salted nearby. They are baked, made with ragi and no maida, "
+              "with 5 g protein per pack, and cost ₹99 for 70 g. {{link}}\n\n"
+              "Product highlight: Ragi Chips Classic Salted, ₹99 for 70 g. Baked, no maida, tiffin-ready.\n\n"
+              "Quick tip: pair a handful of chips with a bowl of curd and a squeeze of lemon for a desk snack "
+              "that feels like a proper break. Try this tomorrow and tell us how it went.\n\n"
+              "Warmly, Priya and the Millet Mama team. We read every reply, so hit reply and say hello. "
+              "See you in two weeks with another story from our Pune kitchen and one more simple millet idea."),
     "telegram": "Desk slump at 4pm? Ragi Chips are baked, crunchy and tiffin-ready with no maida, just ₹99 a pack. Snack-time ka scene sorted. Grab a pack: {{link}}",
     "discord": ("Quick one for the snack crew. Ragi Chips are our baked, crunchy desk snack with no maida. "
                 "We keep a pack in the office drawer for the 4pm slump, and it rarely survives the day. "
@@ -114,7 +144,8 @@ def fake_llm(monkeypatch):
     def gen(topic, pillar, channel, products, focus=None):
         calls.append((topic.title, channel))
         return llm.Draft(body=SAFE_BODY[channel], products_used=["MM-RCH-01"], risk="medium",
-                         risk_reason="mentions a price", needs_founder_input=[])
+                         risk_reason="mentions a price", needs_founder_input=[],
+                         subject="Your 4pm desk slump, sorted" if channel == "email" else "")
     monkeypatch.setattr(llm, "generate", gen)
     return calls
 

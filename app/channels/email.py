@@ -1,39 +1,35 @@
-"""Newsletter via Resend (https://resend.com/docs).
+"""Newsletter via Brevo transactional email (https://developers.brevo.com).
 
-Batch send with an Idempotency-Key header: Resend keeps the key for 24 hours
-and answers a repeat with the original response instead of sending again. So
-unlike Telegram, a timeout here is safe to retry with the same key.
+Duplicate protection does not rely on Brevo: its docs show an "IdempotencyKey"
+header only as an example, with no promised behaviour. So:
+- every email is tagged with the delivery's idempotency key;
+- before a retry we read Brevo's event log for that tag and skip recipients
+  who already have a "requests" (accepted) event;
+- if we cannot read the log, the delivery is held for review instead of
+  being re-sent blindly.
+Metrics (delivered / opened / clicked / bounced) come from the same log.
 """
 from __future__ import annotations
-
-import base64
-import hashlib
-import hmac
-import time
 
 import httpx
 
 from app import config
 from app.channels.base import (
-    AUTH, CONFIG, PERMANENT, RATE_LIMITED, RETRYABLE, SUCCESS, ConnectionCheck,
-    PublishResult, client,
+    AMBIGUOUS, AUTH, CONFIG, PERMANENT, RATE_LIMITED, RETRYABLE, SUCCESS,
+    ConnectionCheck, PublishResult, client,
 )
 
-API = "https://api.resend.com"
-BATCH_SIZE = 100
+API = "https://api.brevo.com/v3"
 
 
 def configured() -> bool:
     s = config.settings
-    return bool(s.resend_api_key and s.email_from)
+    return bool(s.brevo_api_key and s.email_from_address)
 
 
-def _headers(idempotency_key: str | None = None) -> dict:
-    h = {"Authorization": f"Bearer {config.settings.resend_api_key}",
-         "User-Agent": "millet-mama-autopilot/1.0", "Content-Type": "application/json"}
-    if idempotency_key:
-        h["Idempotency-Key"] = idempotency_key
-    return h
+def _headers() -> dict:
+    return {"api-key": config.settings.brevo_api_key, "accept": "application/json",
+            "content-type": "application/json", "user-agent": "millet-mama-autopilot/1.0"}
 
 
 def _classify(r: httpx.Response) -> PublishResult:
@@ -41,95 +37,113 @@ def _classify(r: httpx.Response) -> PublishResult:
         body = r.json()
     except ValueError:
         body = {}
-    name = str(body.get("name", ""))
+    code = str(body.get("code", ""))
     msg = str(body.get("message", "")) or f"HTTP {r.status_code}"
-    detail = f"{msg} ({name})" if name else msg
-    s = r.status_code
+    detail = f"{msg} ({code})" if code else msg
+    s, low = r.status_code, (code + " " + msg).lower()
     if s == 429:
-        wait = float(r.headers.get("retry-after") or (3600 if "quota" in name else 60))
-        return PublishResult(RATE_LIMITED, http_status=s, detail=detail, retry_after=wait)
-    if s == 401:
+        wait = r.headers.get("x-sib-ratelimit-reset")
+        return PublishResult(RATE_LIMITED, http_status=s, detail=detail, retry_after=float(wait) if wait else 60)
+    if s in (401, 403) or "unauthorized" in low or "api-key not found" in low or "authentication failed" in low \
+            or "key not found" in low:
         return PublishResult(AUTH, http_status=s, detail=detail)
-    if s == 403:
-        low = msg.lower()
-        if "not verified" in low or "testing emails" in low:
-            return PublishResult(CONFIG, http_status=s, detail=detail)
-        return PublishResult(AUTH, http_status=s, detail=detail)
-    if s == 409 and name == "concurrent_idempotent_requests":
-        return PublishResult(RETRYABLE, http_status=s, detail=detail, retry_after=20)
+    if "account_under_validation" in low or "not_enough_credits" in low or "insufficient credits" in low \
+            or "permission_denied" in low or "sender" in low:
+        return PublishResult(CONFIG, http_status=s, detail=detail)
     if s >= 500:
         return PublishResult(RETRYABLE, http_status=s, detail=detail)
     return PublishResult(PERMANENT, http_status=s, detail=detail)
 
 
+def already_accepted(tag: str) -> set[str] | None:
+    """Emails Brevo has already accepted for this delivery tag (None = could not check)."""
+    try:
+        with client() as c:
+            r = c.get(f"{API}/smtp/statistics/events", headers=_headers(),
+                      params={"tags": tag, "event": "requests", "days": 7, "limit": 2500})
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    return {e.get("email", "").lower() for e in (r.json().get("events") or [])}
+
+
 def send(payload: dict, idempotency_key: str) -> PublishResult:
     if not configured():
-        return PublishResult(CONFIG, detail="RESEND_API_KEY or EMAIL_FROM is not set")
+        return PublishResult(CONFIG, detail="BREVO_API_KEY or EMAIL_FROM_ADDRESS is not set")
     recipients = payload.get("recipients") or []
     if not recipients:
         return PublishResult(CONFIG, detail="No subscribed recipients in the newsletter list")
+    skip: set[str] = set()
+    if payload.get("attempt", 1) > 1:
+        found = already_accepted(idempotency_key)
+        if found is None:
+            return PublishResult(AMBIGUOUS, detail="Could not read Brevo's log to see who already received it")
+        skip = found
+    s = config.settings
     sent: list[tuple[int, str]] = []
-    for i in range(0, len(recipients), BATCH_SIZE):
-        chunk = recipients[i:i + BATCH_SIZE]
-        emails = [{
-            "from": config.settings.email_from,
-            "to": [r["email"]],
+    for r in recipients:
+        if r["email"].lower() in skip:
+            continue
+        body = {
+            "sender": {"name": s.email_from_name, "email": s.email_from_address},
+            "to": [{"email": r["email"]}],
             "subject": payload["subject"],
-            "text": r["text"],
-            "html": r["html"],
-            "headers": {"List-Unsubscribe": f"<{r['unsubscribe_url']}>",
-                        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
-            "tags": [{"name": "delivery", "value": idempotency_key[:60]}],
-        } for r in chunk]
+            "htmlContent": r["html"],
+            "textContent": r["text"],
+            "tags": [idempotency_key],
+            "headers": {"IdempotencyKey": f"{idempotency_key}-{r['subscriber_id']}"},
+        }
         try:
             with client() as c:
-                resp = c.post(f"{API}/emails/batch", json=emails, headers=_headers(f"{idempotency_key}-b{i // BATCH_SIZE}"))
+                resp = c.post(f"{API}/smtp/email", json=body, headers=_headers())
         except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout) as exc:
-            return PublishResult(RETRYABLE, detail=f"Could not connect to Resend: {type(exc).__name__}")
+            return PublishResult(RETRYABLE, detail=f"Could not connect to Brevo: {type(exc).__name__}")
         except httpx.HTTPError as exc:
-            # Idempotency key makes a resend safe for 24h, so this is retryable, not ambiguous.
-            return PublishResult(RETRYABLE, detail=f"No response from Resend: {type(exc).__name__}")
-        if resp.status_code != 200:
+            # A retry first checks Brevo's log for this tag, so this is safe to retry.
+            return PublishResult(RETRYABLE, detail=f"No response from Brevo: {type(exc).__name__}")
+        if resp.status_code not in (200, 201, 202):
             return _classify(resp)
-        ids = [d.get("id") for d in (resp.json().get("data") or [])]
-        sent.extend((r["subscriber_id"], eid) for r, eid in zip(chunk, ids) if eid)
-    return PublishResult(SUCCESS, message_id=sent[0][1] if sent else None, http_status=200,
-                         detail=f"Sent to {len(sent)} subscriber(s)", extra={"email_ids": sent})
+        mid = (resp.json() or {}).get("messageId", "")
+        sent.append((r["subscriber_id"], mid))
+    total = len(sent) + len(skip & {x["email"].lower() for x in recipients})
+    return PublishResult(SUCCESS, message_id=sent[0][1] if sent else None, http_status=201,
+                         detail=f"Accepted by Brevo for {total} subscriber(s)", extra={"email_ids": sent})
+
+
+def event_counts(tag: str) -> dict | None:
+    """Unique recipients per event for one delivery. None if the log can't be read."""
+    try:
+        with client() as c:
+            r = c.get(f"{API}/smtp/statistics/events", headers=_headers(), params={"tags": tag, "days": 30, "limit": 2500})
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    buckets: dict[str, set] = {"requests": set(), "delivered": set(), "opened": set(), "clicks": set(),
+                               "hardBounces": set(), "softBounces": set(), "unsubscribed": set()}
+    for e in r.json().get("events") or []:
+        if e.get("event") in buckets:
+            buckets[e["event"]].add(e.get("email", "").lower())
+    return {k: len(v) for k, v in buckets.items()}
 
 
 def check_connection() -> ConnectionCheck:
     if not configured():
-        return ConnectionCheck(False, "not_configured", "Set RESEND_API_KEY and EMAIL_FROM")
-    domain = config.settings.email_from.split("@")[-1].strip(" >")
+        return ConnectionCheck(False, "not_configured", "Set BREVO_API_KEY and EMAIL_FROM_ADDRESS")
     try:
         with client() as c:
-            r = c.get(f"{API}/domains", headers=_headers())
+            r = c.get(f"{API}/senders/domains", headers=_headers())
     except httpx.HTTPError as exc:
-        return ConnectionCheck(False, "error", f"Could not reach Resend: {type(exc).__name__}")
-    if r.status_code == 401 and "restricted" in r.text:
-        return ConnectionCheck(True, "ok", "Send-only API key (cannot list domains); sending will confirm it works.")
-    if r.status_code in (400, 401, 403):
-        return ConnectionCheck(False, "auth_failed", "Resend rejected the API key. Create a new key and update RESEND_API_KEY.")
-    for d in r.json().get("data", []):
-        if d.get("name") == domain:
-            if d.get("status") == "verified":
-                return ConnectionCheck(True, "ok", f"Sender domain {domain} is verified.")
-            return ConnectionCheck(False, "not_configured", f"Sender domain {domain} is {d.get('status')}. Finish the DNS records in Resend.")
-    return ConnectionCheck(False, "not_configured", f"{domain} is not added in Resend.")
-
-
-def verify_webhook(body: bytes, headers: dict, tolerance_s: int = 300) -> bool:
-    """Svix signature: base64(HMAC-SHA256(secret, f"{id}.{timestamp}.{body}"))."""
-    secret = config.settings.resend_webhook_secret
-    msg_id, ts, sigs = headers.get("svix-id"), headers.get("svix-timestamp"), headers.get("svix-signature")
-    if not (secret and msg_id and ts and sigs):
-        return False
-    try:
-        if abs(time.time() - int(ts)) > tolerance_s:
-            return False
-        key = base64.b64decode(secret.split("_", 1)[1] if secret.startswith("whsec_") else secret)
-    except (ValueError, IndexError):
-        return False
-    signed = f"{msg_id}.{ts}.".encode() + body
-    expected = base64.b64encode(hmac.new(key, signed, hashlib.sha256).digest()).decode()
-    return any(hmac.compare_digest(expected, part.split(",", 1)[-1]) for part in sigs.split())
+        return ConnectionCheck(False, "error", f"Could not reach Brevo: {type(exc).__name__}")
+    if r.status_code in (401, 403):
+        return ConnectionCheck(False, "auth_failed", "Brevo rejected the API key. Create a new key and update BREVO_API_KEY.")
+    if r.status_code != 200:
+        return ConnectionCheck(False, "error", f"Brevo returned HTTP {r.status_code}")
+    domain = config.settings.email_from_address.split("@")[-1]
+    for d in r.json().get("domains", []):
+        if d.get("domain_name") == domain:
+            if d.get("authenticated"):
+                return ConnectionCheck(True, "ok", f"Sender domain {domain} is authenticated in Brevo.")
+            return ConnectionCheck(False, "not_configured", f"{domain} is not authenticated yet in Brevo.")
+    return ConnectionCheck(True, "ok", "API key works. (Sender domain not listed; Brevo may rewrite the sender.)")
