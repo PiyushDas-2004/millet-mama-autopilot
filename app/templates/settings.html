@@ -7,6 +7,7 @@
     <h2>Channels</h2>
     <form method="post" action="/api/settings/check-connections"><button class="btn">Check connections</button></form>
   </div>
+  <div class="tblwrap">
   <table class="tbl">
     <thead><tr><th>Channel</th><th>Configured</th><th>Status</th><th>Detail</th></tr></thead>
     <tbody>
@@ -25,6 +26,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   <p class="small muted">Tokens live in the server's environment variables, never in this page. To reconnect a channel after a token is revoked, update the variable on the host, then press Check connections and Retry on the failed post.</p>
   <form method="post" action="/api/settings/telegram-webhook"><button class="btn">Register Telegram webhook (reaction counts)</button></form>
 </section>

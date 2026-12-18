@@ -40,7 +40,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 1rem 1.2rem 2rem; }
 
 label { display: flex; flex-direction: column; gap: .25rem; font-size: .88rem; font-weight: 600; }
 label.check { flex-direction: row; align-items: center; gap: .45rem; font-weight: 400; }
-input, select, textarea { font: inherit; padding: .5rem .6rem; border: 1px solid #d9cbb6; border-radius: 8px; background: #fff; color: var(--ink); width: 100%; min-width: 0; }
+input, select, textarea { font: inherit; font-weight: 400; padding: .5rem .6rem; border: 1px solid #d9cbb6; border-radius: 8px; background: #fff; color: var(--ink); width: 100%; min-width: 0; }
 input[type=checkbox] { width: auto; }
 textarea { resize: vertical; }
 fieldset { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .8rem; display: flex; flex-direction: column; gap: .3rem; }
@@ -81,7 +81,7 @@ ol.list { list-style: decimal; padding-left: 1.2rem; }
 
 .tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
 .tbl th, .tbl td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
-.tbl th { font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
+.tbl th { white-space: nowrap; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
 .tblwrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }
 .filters { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; margin: 0 0 .8rem; }
 .filters label { flex: 0 1 220px; }
