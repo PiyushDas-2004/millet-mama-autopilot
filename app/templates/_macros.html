@@ -1,0 +1,10 @@
+{% macro chip(d) -%}
+<span class="chip ch-{{ d.channel }} st-{{ d.status }}" title="{{ CHANNEL_LABELS[d.channel] }} · {{ STATUS_LABELS.get(d.status, d.status) }}">
+  <span class="chn">{{ CHANNEL_LABELS[d.channel].split(' ')[0] }}</span>
+  <span class="stt">{{ STATUS_LABELS.get(d.status, d.status) }}</span>
+</span>
+{%- endmacro %}
+
+{% macro status(s) -%}<span class="badge st-{{ s }}">{{ STATUS_LABELS.get(s, s) }}</span>{%- endmacro %}
+
+{% macro chan(c) -%}<span class="tag ch-{{ c }}">{{ CHANNEL_LABELS[c] }}</span>{%- endmacro %}

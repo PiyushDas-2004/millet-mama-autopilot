@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · Millet Mama</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="login">
+<form method="post" action="/login" class="card loginbox">
+  <h1><span class="dot"></span>Millet Mama</h1>
+  <p class="muted">Marketing autopilot. Sign in to plan, approve and schedule posts.</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <label>Password <input type="password" name="password" autofocus required autocomplete="current-password"></label>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button class="primary" type="submit">Sign in</button>
+</form>
+</body>
+</html>

@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Settings</h1>
+
+<section class="card">
+  <div class="bar">
+    <h2>Channels</h2>
+    <form method="post" action="/api/settings/check-connections"><button class="btn">Check connections</button></form>
+  </div>
+  <table class="tbl">
+    <thead><tr><th>Channel</th><th>Configured</th><th>Status</th><th>Detail</th></tr></thead>
+    <tbody>
+    {% for c in API_CHANNELS %}
+      {% set st = states[c] %}
+      <tr>
+        <td>{{ CHANNEL_LABELS[c] }}</td>
+        <td>{{ 'Yes' if configured[c] else 'No' }}</td>
+        <td><span class="badge {{ 'st-published' if st and st.status == 'ok' else ('st-failed' if st and st.status in ['auth_failed','permission_failed'] else '') }}">{{ st.status if st else 'unknown' }}</span></td>
+        <td class="small">{{ st.detail if st else '' }}{% if st and st.checked_at %} <span class="muted">({{ st.checked_at|fmt }})</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    {% for c in MANUAL_CHANNELS %}
+      <tr><td>{{ CHANNEL_LABELS[c] }}</td><td>Drafts only</td><td><span class="badge">manual</span></td>
+        <td class="small">Posting by API needs platform approval we don't have yet. Drafts, schedule and reminders work here; you post it.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small muted">Tokens live in the server's environment variables, never in this page. To reconnect a channel after a token is revoked, update the variable on the host, then press Check connections and Retry on the failed post.</p>
+  <form method="post" action="/api/settings/telegram-webhook"><button class="btn">Register Telegram webhook (reaction counts)</button></form>
+</section>
+
+<section class="card">
+  <h2>Autopilot</h2>
+  <p>When on, a fresh AI draft is approved and scheduled on its own only if it is everyday content (Millet 101, Snack moments or Behind the scenes), has no prices, offers, numbers, placeholders or customer content, passes every brand check with no warnings, and the AI rated it low risk. It goes to the next free slot (Discord 10:00, Telegram Thursday 18:00). Everything else waits for you. Newsletters, LinkedIn and Instagram are never automatic.</p>
+  <form method="post" action="/api/settings/autopilot" class="row">
+    <input type="hidden" name="enabled" value="{{ '0' if autopilot else '1' }}">
+    <span>Autopilot is <b>{{ 'on' if autopilot else 'off' }}</b>.</span>
+    <button class="btn">{{ 'Turn off' if autopilot else 'Turn on' }}</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Newsletter test list</h2>
+  <form method="post" action="/api/subscribers" class="row">
+    <input type="email" name="email" required placeholder="name@example.com">
+    <input name="name" placeholder="Name (optional)">
+    <button class="btn">Add</button>
+  </form>
+  <ul class="list">
+    {% for s in subscribers %}
+    <li>{{ s.email }} {% if s.name %}<span class="muted">({{ s.name }})</span>{% endif %} <span class="badge {{ 'st-published' if s.status == 'subscribed' else '' }}">{{ s.status }}</span>
+      {% if s.status == 'subscribed' %}<form class="inline" method="post" action="/api/subscribers/{{ s.id }}/remove"><button class="link">Remove</button></form>{% endif %}</li>
+    {% else %}<li class="muted">No subscribers yet. Add a test inbox to receive the newsletter.</li>{% endfor %}
+  </ul>
+</section>
+
+<section class="card">
+  <h2>System</h2>
+  <ul class="list small">
+    <li>Draft writer: {{ llm }}</li>
+    <li>Scheduler: an external cron calls <code>/internal/tick</code> every minute; posts go out within about a minute of their time. More than 30 minutes late, they are held instead.</li>
+    <li>Telegram webhook URL: <code>{{ webhook_url }}</code></li>
+  </ul>
+  <p><a href="/logout">Sign out</a></p>
+</section>
+{% endblock %}

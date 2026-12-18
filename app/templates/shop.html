@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Millet Mama shop (demo)</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="shop">
+<header class="top"><span class="brand"><span class="dot"></span>Millet Mama</span></header>
+<main>
+  <p class="flash warnf">Demo storefront for a fictional brand. Links in our posts land here so we can count clicks. Nothing is for sale.</p>
+  <h1>Honest millet snacks from Pune</h1>
+  <div class="products">
+    {% for p in products %}
+    <div class="card product" id="{{ p.sku }}">
+      <h2>{{ p.name }}</h2>
+      <p class="price">₹{{ p.price_inr }} <span class="muted">· {{ p.pack_size }}</span></p>
+      <p class="small">{{ p.key_facts.replace(';', ' ·') }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</main>
+</body>
+</html>

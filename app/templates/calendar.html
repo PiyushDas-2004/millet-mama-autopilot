@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chip %}
+{% block content %}
+<div class="bar">
+  <h1>{{ title }}</h1>
+  <div class="btns">
+    <a class="btn" href="/calendar?view={{ view }}&d={{ prev_d }}&channel={{ channel }}" aria-label="Previous">‹</a>
+    <a class="btn" href="/calendar?view={{ view }}&channel={{ channel }}">Today</a>
+    <a class="btn" href="/calendar?view={{ view }}&d={{ next_d }}&channel={{ channel }}" aria-label="Next">›</a>
+    <a class="btn {{ 'on' if view == 'week' }}" href="/calendar?view=week&d={{ anchor }}&channel={{ channel }}">Week</a>
+    <a class="btn {{ 'on' if view == 'month' }}" href="/calendar?view=month&d={{ anchor }}&channel={{ channel }}">Month</a>
+  </div>
+</div>
+<form class="filters" method="get">
+  <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="d" value="{{ anchor }}">
+  <label>Channel
+    <select name="channel" onchange="this.form.submit()">
+      <option value="">All channels</option>
+      {% for c, label in CHANNEL_LABELS.items() %}<option value="{{ c }}" {{ 'selected' if c == channel }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <span class="legend">
+    {% for c, label in CHANNEL_LABELS.items() %}<span class="tag ch-{{ c }}">{{ label.split(' ')[0] }}</span>{% endfor %}
+  </span>
+</form>
+
+<div class="cal {{ view }}">
+  {% for name in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<div class="dow">{{ name }}</div>{% endfor %}
+  {% for day in days %}
+  <div class="day {{ 'other' if view == 'month' and day.month != anchor.month }} {{ 'today' if day == today }}">
+    <div class="dnum"><span class="dname">{{ day.strftime('%a') }}</span> {{ day.day }}</div>
+    {% for d in by_day.get(day, []) %}
+      <a class="item" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}" title="{{ d.post.topic.title }}">
+        {{ chip(d) }}<span class="time">{{ d.scheduled_at|fmt('%I:%M %p') }}</span>
+        {% if view == 'week' %}<span class="ttl">{{ d.post.topic.title }}</span>{% endif %}
+      </a>
+    {% endfor %}
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card">
+  <h2>Pillar mix {{ 'this month' if view == 'month' else 'this week' }}</h2>
+  {% if mix.total %}
+  <table class="tbl">
+    <thead><tr><th>Pillar</th><th>Target share</th><th>Planned</th><th>Target for {{ mix.total }} posts</th><th></th></tr></thead>
+    <tbody>
+    {% for r in mix.rows %}
+      <tr><td>{{ r.pillar }}</td><td>{{ r.share }}%</td><td>{{ r.planned }}</td><td>{{ r.target }}</td>
+        <td>{% if r.gap > 0 %}<span class="badge st-retry_wait">{{ r.gap }} short</span>{% elif r.gap < 0 %}<span class="badge">{{ -r.gap }} over</span>{% else %}<span class="badge st-published">on target</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Targets split the planned total by the pillar shares, rounding so no post is lost. They are guidance, not a hard rule.</p>
+  {% else %}<p class="muted">Nothing planned in this period yet.</p>{% endif %}
+</section>
+{% endblock %}

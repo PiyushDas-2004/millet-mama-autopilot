@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Millet Mama · Marketing{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><span class="dot"></span>Millet Mama <small>marketing</small></a>
+  <nav>
+    {% set p = request.url.path %}
+    <a href="/" class="{{ 'on' if p == '/' }}">Today</a>
+    <a href="/calendar" class="{{ 'on' if p.startswith('/calendar') }}">Calendar</a>
+    <a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">Topics</a>
+    <a href="/activity" class="{{ 'on' if p.startswith('/activity') }}">Activity</a>
+    <a href="/performance" class="{{ 'on' if p.startswith('/performance') }}">Performance</a>
+    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
+  </nav>
+</header>
+<main>
+  {% for f in flashes %}<div class="flash {{ f.kind }}" role="status">{{ f.msg }}</div>{% endfor %}
+  {% set errs = open_alerts | selectattr('level', 'in', ['error', 'warning']) | list %}
+  {% if errs and request.url.path != '/activity' %}
+  <div class="alertbar" role="alert">
+    <strong>{{ errs|length }} thing{{ 's' if errs|length != 1 }} need{{ 's' if errs|length == 1 }} you.</strong>
+    {{ errs[0].message }}
+    <a href="/activity">See all</a>
+  </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="foot">Times shown in {{ tz_name }} · Fictional brand, test accounts only</footer>
+</body>
+</html>

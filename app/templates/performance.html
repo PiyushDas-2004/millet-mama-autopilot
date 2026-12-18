@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "_macros.html" import chan %}
+{% block content %}
+<h1>Performance</h1>
+<p class="muted">What we can measure honestly: clicks on our tracked shop links (every channel with a link), reactions on Telegram and Discord, and newsletter delivery, opens and clicks from Brevo. A dash means <b>not measured</b>, which is different from zero.</p>
+
+<section class="grid2">
+  <div class="card">
+    <h2>Top posts</h2>
+    {% if top %}
+    <ol class="list">
+      {% for r in top %}
+      <li>{{ chan(r.d.channel) }} <a href="/topics/{{ r.d.post.topic_id }}#post-{{ r.d.post_id }}">{{ r.d.post.topic.title }}</a>
+        <b>{{ r.m.score }}</b> <span class="small muted">clicks + reactions</span></li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="muted">No measured engagement yet.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>By pillar</h2>
+    {% if by_pillar %}
+    <table class="tbl"><thead><tr><th>Pillar</th><th>Published</th><th>Clicks</th></tr></thead>
+      <tbody>{% for k, v in by_pillar.items() %}<tr><td>{{ k }}</td><td>{{ v.posts }}</td><td>{{ v.clicks }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="muted">Nothing published yet.</p>{% endif %}
+  </div>
+</section>
+
+<div class="tblwrap">
+<table class="tbl">
+  <thead><tr><th>Published</th><th>Channel</th><th>Topic</th><th>Clicks</th><th>Reactions</th><th>Email</th><th>Notes</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    <tr>
+      <td class="nowrap">{{ r.d.published_at|fmt }}</td>
+      <td>{{ chan(r.d.channel) }}</td>
+      <td><a href="/topics/{{ r.d.post.topic_id }}#post-{{ r.d.post_id }}">{{ r.d.post.topic.title }}</a>
+        {% if r.d.provider_url %}<a class="small" href="{{ r.d.provider_url }}" target="_blank" rel="noopener">open</a>{% endif %}</td>
+      <td>{{ r.m.clicks if r.m.clicks is not none else '—' }}</td>
+      <td>{{ r.m.reactions if r.m.reactions is not none else '—' }}{% if r.m.reactions_at %}<div class="small muted">{{ r.m.reactions_at|fmt('%d %b %I:%M %p') }}</div>{% endif %}</td>
+      <td>{% if r.m.email %}{{ r.m.email.delivered }} delivered · {{ r.m.email.opened }} opened · {{ r.m.email.clicked }} clicked{% if r.m.email.bounced %} · {{ r.m.email.bounced }} bounced{% endif %}{% else %}—{% endif %}</td>
+      <td class="small muted">{{ r.m.notes|join(' ') }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">Nothing published yet.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}
