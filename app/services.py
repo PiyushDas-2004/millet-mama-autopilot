@@ -58,11 +58,12 @@ def _hash(body: str) -> str:
 
 
 def _add_revision(db: Session, post: Post, body: str, source: str, *, uses_customer_content=False,
-                  permission_ref="", ai_risk=None, ai_notes="") -> Revision:
+                  permission_ref="", ai_risk=None, ai_notes="", subject="", visual_idea="") -> Revision:
     number = (db.scalar(select(func.max(Revision.number)).where(Revision.post_id == post.id)) or 0) + 1
     rev = Revision(post_id=post.id, number=number, body=body.strip(), source=source,
+                   subject=(subject or "").strip(), visual_idea=(visual_idea or "").strip(),
                    uses_customer_content=uses_customer_content, permission_ref=(permission_ref or "").strip(),
-                   ai_risk=ai_risk, ai_notes=ai_notes, content_hash=_hash(body.strip()))
+                   ai_risk=ai_risk, ai_notes=ai_notes, content_hash=_hash((subject or "").strip() + "\n" + body.strip()))
     db.add(rev)
     db.flush()
     post.current_revision_id = rev.id
@@ -106,7 +107,8 @@ def generate(db: Session, topic: Topic, channels: list[str]) -> list[Post]:
         notes = d.risk_reason
         if d.needs_founder_input:
             notes += " | Needs your input: " + "; ".join(d.needs_founder_input)
-        _add_revision(db, post, d.body, "ai", ai_risk=d.risk, ai_notes=notes)
+        _add_revision(db, post, d.body, "ai", ai_risk=d.risk, ai_notes=notes,
+                      subject=d.subject, visual_idea=d.visual_idea)
         post.status = "draft"
         db.commit()
         automation.maybe_autopilot(db, post)
@@ -122,7 +124,7 @@ def _invalidate(db: Session, post: Post, reason: str) -> None:
         raise WorkflowError("This post is being published right now and can't be changed.", "in_flight")
     if d is not None and d.status == "published":
         raise WorkflowError("This post is already published. Generate a new post for the topic instead.", "published")
-    if d is not None and d.status in ("scheduled", "retry_wait", "needs_review"):
+    if d is not None and d.status in ("scheduled", "retry_wait", "needs_review", "due_manual"):
         d.status, d.error_kind = "cancelled", "edited"
         d.error_message = f"{reason} after approval: approve the new version and schedule again."
     post.approved_revision_id = None
@@ -131,15 +133,20 @@ def _invalidate(db: Session, post: Post, reason: str) -> None:
     post.status = "draft"
 
 
-def save_edit(db: Session, post: Post, body: str, uses_customer_content: bool = False, permission_ref: str = "") -> Revision:
+def save_edit(db: Session, post: Post, body: str, uses_customer_content: bool = False, permission_ref: str = "",
+              subject: str | None = None, visual_idea: str | None = None) -> Revision:
     body = (body or "").strip()
     if not body:
         raise WorkflowError("The post can't be empty.")
     cur = db.get(Revision, post.current_revision_id) if post.current_revision_id else None
-    if cur and cur.body == body and cur.uses_customer_content == uses_customer_content and cur.permission_ref == (permission_ref or "").strip():
+    subject = (cur.subject if cur and subject is None else (subject or "")).strip()
+    visual_idea = (cur.visual_idea if cur and visual_idea is None else (visual_idea or "")).strip()
+    if cur and cur.body == body and cur.subject == subject and cur.visual_idea == visual_idea and \
+            cur.uses_customer_content == uses_customer_content and cur.permission_ref == (permission_ref or "").strip():
         return cur  # nothing changed; keep any approval
     _invalidate(db, post, reason="Edited")
-    rev = _add_revision(db, post, body, "human", uses_customer_content=uses_customer_content, permission_ref=permission_ref)
+    rev = _add_revision(db, post, body, "human", uses_customer_content=uses_customer_content, permission_ref=permission_ref,
+                        subject=subject, visual_idea=visual_idea)
     db.commit()
     return rev
 
@@ -211,7 +218,7 @@ def cancel(db: Session, post: Post) -> Delivery:
     if d is None:
         raise WorkflowError("Nothing is scheduled for this post.")
     res = db.execute(update(Delivery)
-                     .where(Delivery.id == d.id, Delivery.status.in_(("scheduled", "retry_wait", "needs_review", "missed", "failed", "blocked")))
+                     .where(Delivery.id == d.id, Delivery.status.in_(("scheduled", "retry_wait", "needs_review", "missed", "failed", "blocked", "due_manual")))
                      .values(status="cancelled", error_kind="cancelled", error_message="Cancelled by the founder.")
                      .execution_options(synchronize_session=False))
     if res.rowcount != 1:
@@ -254,3 +261,39 @@ def mark_live(db: Session, delivery: Delivery, url: str = "") -> Delivery:
     resolve_alerts(db, delivery.id)
     db.commit()
     return delivery
+
+
+def mark_posted(db: Session, delivery: Delivery, url: str = "") -> Delivery:
+    """LinkedIn/Instagram: the founder posted the approved text herself."""
+    from app.models import MANUAL_CHANNELS
+    if delivery.channel not in MANUAL_CHANNELS:
+        raise WorkflowError("Only LinkedIn and Instagram posts are posted by hand.")
+    if delivery.status not in ("scheduled", "due_manual"):
+        raise WorkflowError("This post is not waiting to be posted.")
+    if delivery.post.approved_revision_id != delivery.revision_id:
+        raise WorkflowError("The approved version changed. Approve and schedule again.", "stale")
+    delivery.status, delivery.published_at = "published", utcnow()
+    delivery.provider_url = url.strip() or None
+    delivery.sent_body = delivery.sent_body or None
+    delivery.error_kind, delivery.error_message = None, "Posted by hand by the founder."
+    delivery.post.status = "published"
+    resolve_alerts(db, delivery.id)
+    db.commit()
+    return delivery
+
+
+# ------------------------------------------------------------ subscribers ---
+def add_subscriber(db: Session, email: str, name: str = ""):
+    import re
+    from app.models import Subscriber
+    email = (email or "").strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise WorkflowError("Enter a valid email address.")
+    sub = db.scalars(select(Subscriber).where(Subscriber.email == email)).first()
+    if sub:
+        sub.status = "subscribed"
+    else:
+        sub = Subscriber(email=email, name=(name or "").strip(), unsubscribe_token=secrets.token_urlsafe(16))
+        db.add(sub)
+    db.commit()
+    return sub

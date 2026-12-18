@@ -70,7 +70,8 @@ def _classify_error(r: httpx.Response) -> PublishResult:
     return PublishResult(PERMANENT, http_status=s, detail=detail)
 
 
-def send(text: str, idempotency_key: str) -> PublishResult:
+def send(payload: dict, idempotency_key: str) -> PublishResult:
+    text = payload["text"]
     if not configured():
         return PublishResult(CONFIG, detail="DISCORD_BOT_TOKEN or DISCORD_CHANNEL_ID is not set")
     payload = {

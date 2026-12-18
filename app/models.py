@@ -16,7 +16,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base, utcnow
 
-CHANNELS = ("telegram", "discord")
+# Published through official APIs by the dispatcher.
+API_CHANNELS = ("telegram", "email", "discord")
+# Drafted, scheduled and tracked here; the founder posts them herself because
+# API publishing is gated (LinkedIn Community Management review, Meta app setup).
+MANUAL_CHANNELS = ("linkedin", "instagram")
+CHANNELS = API_CHANNELS + MANUAL_CHANNELS
+CHANNEL_LABELS = {"telegram": "Telegram", "email": "Email newsletter", "discord": "Discord",
+                  "linkedin": "LinkedIn", "instagram": "Instagram"}
 
 
 class Product(Base):
@@ -54,6 +61,8 @@ class Topic(Base):
     notes: Mapped[str] = mapped_column(Text, default="")  # facts/context the founder adds
     product_sku: Mapped[str | None] = mapped_column(ForeignKey("products.sku"), nullable=True)
     source: Mapped[str] = mapped_column(String(10), default="user")  # seed | user
+    campaign: Mapped[str] = mapped_column(String(60), default="")      # e.g. "Ragi Choco launch"
+    suggested_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # planner's suggested send time
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     posts: Mapped[list["Post"]] = relationship(back_populates="topic", order_by="Post.id")
@@ -87,7 +96,9 @@ class Revision(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     post_id: Mapped[int] = mapped_column(ForeignKey("posts.id"))
     number: Mapped[int] = mapped_column(Integer)
+    subject: Mapped[str] = mapped_column(String(200), default="")  # email only
     body: Mapped[str] = mapped_column(Text)
+    visual_idea: Mapped[str] = mapped_column(Text, default="")     # brief for the part-time designer
     source: Mapped[str] = mapped_column(String(10))  # ai | human
     # Customer names/photos/reviews need written permission (brand hard rule).
     uses_customer_content: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -187,6 +198,37 @@ class Setting(Base):
     __tablename__ = "settings"
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[str] = mapped_column(Text, default="")
+
+
+class Subscriber(Base):
+    """The newsletter test segment. Real list members would be imported here."""
+    __tablename__ = "subscribers"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(254), unique=True)
+    name: Mapped[str] = mapped_column(String(120), default="")
+    status: Mapped[str] = mapped_column(String(20), default="subscribed")  # subscribed | unsubscribed
+    unsubscribe_token: Mapped[str] = mapped_column(String(40), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class EmailMessage(Base):
+    """One recipient's copy of a newsletter delivery, keyed by Resend's email id."""
+    __tablename__ = "email_messages"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    delivery_id: Mapped[int] = mapped_column(ForeignKey("deliveries.id"), index=True)
+    subscriber_id: Mapped[int] = mapped_column(ForeignKey("subscribers.id"))
+    provider_email_id: Mapped[str] = mapped_column(String(64), unique=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    clicked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    bounced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class WebhookEvent(Base):
+    """Seen webhook ids, so provider retries are processed once."""
+    __tablename__ = "webhook_events"
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    received_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class TelegramChannelPost(Base):

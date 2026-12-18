@@ -29,6 +29,10 @@ class Settings:
     discord_bot_token: str = field(default_factory=lambda: _env("DISCORD_BOT_TOKEN"))
     discord_channel_id: str = field(default_factory=lambda: _env("DISCORD_CHANNEL_ID"))
 
+    resend_api_key: str = field(default_factory=lambda: _env("RESEND_API_KEY"))
+    email_from: str = field(default_factory=lambda: _env("EMAIL_FROM"))  # e.g. Millet Mama <hello@news.example.dpdns.org>
+    resend_webhook_secret: str = field(default_factory=lambda: _env("RESEND_WEBHOOK_SECRET"))
+
     # Delivery policy
     max_attempts: int = 5
     late_grace_minutes: int = 30          # a send this late is held, not fired

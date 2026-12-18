@@ -61,7 +61,8 @@ def _classify_error(status: int, body: dict) -> PublishResult:
     return PublishResult(PERMANENT, http_status=status, detail=desc or f"HTTP {status}")
 
 
-def send(text: str, idempotency_key: str) -> PublishResult:  # noqa: ARG001 (Telegram has no idempotency key)
+def send(payload: dict, idempotency_key: str) -> PublishResult:  # noqa: ARG001 (Telegram has no idempotency key)
+    text = payload["text"]
     if not configured():
         return PublishResult(CONFIG, detail="TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is not set")
     payload = {

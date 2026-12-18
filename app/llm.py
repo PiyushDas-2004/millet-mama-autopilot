@@ -31,18 +31,42 @@ CHANNEL_SPECS = {
         "- Plain text, no headings, no hashtags. At most 2 emojis.\n"
         "- Include the literal token {{link}} once, only if a product is mentioned."
     ),
+    "email": (
+        "Fortnightly email newsletter to existing customers (goal: repeat purchase).\n"
+        "- Subject line under 50 characters, no emojis, no ALL CAPS.\n"
+        "- 180 to 350 words of plain text in simple English, no Hinglish, short paragraphs separated by blank lines.\n"
+        "- Exactly three parts, in this order: one main story about the topic; one product highlight "
+        "(name, price and facts from the table, ending with {{link}}); one simple recipe or tip using millets or our snacks.\n"
+        "- Warm sign-off from Priya and the Millet Mama team."
+    ),
+    "linkedin": (
+        "LinkedIn post in the founder's own voice (Priya, ex-dietitian turned founder).\n"
+        "- 120 to 250 words, first person, simple English, no Hinglish.\n"
+        "- A lesson or a story: startup journey, food science, or a lesson learned. No hard selling; at most one gentle product mention.\n"
+        "- Short paragraphs, at most 3 hashtags at the end, at most 2 emojis. Do not include {{link}}.\n"
+        "- Never invent events, numbers or quotes: use [[confirm: ...]] for specifics only Priya knows."
+    ),
+    "instagram": (
+        "Instagram caption (visual-first).\n"
+        "- Under 150 words. Hinglish phrases welcome. 3 to 5 hashtags at the end. At most 2 emojis.\n"
+        "- End with a soft call to action (for example 'Tell us your chai pairing below'), not a hard sell. Do not include {{link}}.\n"
+        "- Also fill visual_idea: a one-line brief for the part-time designer or a phone photo "
+        "(what to shoot, setting, product, mood). No customer faces."
+    ),
 }
 
 SCHEMA = {
     "type": "object",
     "properties": {
+        "subject": {"type": "string", "description": "Email subject under 50 characters; empty string for other channels."},
         "body": {"type": "string", "description": "The post text, ready to publish except for {{link}} and any [[confirm: ...]] placeholders."},
+        "visual_idea": {"type": "string", "description": "Instagram: one-line photo/design brief. Other channels: empty string."},
         "products_used": {"type": "array", "items": {"type": "string"}, "description": "SKUs mentioned."},
         "risk": {"type": "string", "enum": ["low", "medium", "high"]},
         "risk_reason": {"type": "string"},
         "needs_founder_input": {"type": "array", "items": {"type": "string"}, "description": "Facts the founder must confirm."},
     },
-    "required": ["body", "products_used", "risk", "risk_reason", "needs_founder_input"],
+    "required": ["subject", "body", "visual_idea", "products_used", "risk", "risk_reason", "needs_founder_input"],
     "additionalProperties": False,
 }
 
@@ -71,6 +95,8 @@ class Draft:
     risk: str
     risk_reason: str
     needs_founder_input: list[str]
+    subject: str = ""
+    visual_idea: str = ""
 
 
 def _products_table(products) -> str:
@@ -147,6 +173,8 @@ def generate(topic, pillar, channel: str, products, focus_product=None) -> Draft
             risk=str(data.get("risk", "high")),
             risk_reason=str(data.get("risk_reason", "")),
             needs_founder_input=[str(x) for x in data.get("needs_founder_input", [])],
+            subject=str(data.get("subject", "")).strip() if channel == "email" else "",
+            visual_idea=str(data.get("visual_idea", "")).strip() if channel == "instagram" else "",
         )
     except (ValueError, KeyError, TypeError):
         raise LLMError("The AI returned something we could not read. Try again.")

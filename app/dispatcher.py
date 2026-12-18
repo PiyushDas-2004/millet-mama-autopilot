@@ -31,11 +31,11 @@ from app.channels.base import (
     AMBIGUOUS, AUTH, CONFIG, PERMANENT, PERMISSION, RATE_LIMITED, RETRYABLE,
     SUCCESS, PublishResult, text_hash,
 )
-from app.content import check_revision, render
+from app.content import build_payload, check_revision, render
 from app.db import utcnow
 from app.models import (
-    Alert, Attempt, ChannelState, Delivery, MetricSnapshot, Revision, Setting,
-    TelegramChannelPost,
+    API_CHANNELS, CHANNEL_LABELS, MANUAL_CHANNELS, Alert, Attempt, ChannelState, Delivery,
+    EmailMessage, MetricSnapshot, Revision, Setting, TelegramChannelPost,
 )
 
 log = logging.getLogger("dispatcher")
@@ -59,7 +59,7 @@ def set_channel_state(db: Session, channel: str, status: str, detail: str) -> No
     db.merge(st)
 
 
-CHANNEL_NAME = {"telegram": "Telegram", "discord": "Discord"}
+CHANNEL_NAME = CHANNEL_LABELS
 
 
 def _label(d: Delivery) -> str:
@@ -72,6 +72,7 @@ def tick(db: Session, now: datetime | None = None, limit: int = 20) -> dict:
     summary = {"missed": 0, "recovered": 0, "claimed": 0, "published": 0, "failed": 0, "held": 0}
     summary["missed"] = _mark_missed(db, now)
     summary["recovered"] = _recover_stale(db, now)
+    summary["manual_due"] = _due_manual(db, now)
     _reconcile_telegram_holds(db)
     for delivery_id in _due_ids(db, now, limit):
         if not _claim(db, delivery_id, now):
@@ -93,6 +94,7 @@ def tick(db: Session, now: datetime | None = None, limit: int = 20) -> dict:
 
 def _due_ids(db: Session, now: datetime, limit: int) -> list[int]:
     q = (select(Delivery.id)
+         .where(Delivery.channel.in_(API_CHANNELS))
          .where(or_(and_(Delivery.status == "scheduled", Delivery.scheduled_at <= now),
                     and_(Delivery.status == "retry_wait", Delivery.next_attempt_at <= now)))
          .order_by(Delivery.scheduled_at).limit(limit))
@@ -115,12 +117,27 @@ def _claim(db: Session, delivery_id: int, now: datetime) -> bool:
 def _mark_missed(db: Session, now: datetime) -> int:
     cutoff = now - timedelta(minutes=config.settings.late_grace_minutes)
     n = 0
-    for d in db.scalars(select(Delivery).where(Delivery.status == "scheduled", Delivery.scheduled_at < cutoff)):
+    for d in db.scalars(select(Delivery).where(Delivery.status == "scheduled", Delivery.scheduled_at < cutoff,
+                                              Delivery.channel.in_(API_CHANNELS))):
         d.status, d.error_kind = "missed", "late"
         d.error_message = (f"Was due {d.scheduled_at:%Y-%m-%d %H:%M} UTC but the scheduler did not run in time. "
                            "Not sent automatically because it is more than "
                            f"{config.settings.late_grace_minutes} minutes late. Reschedule or send now.")
         add_alert(db, "warning", f"{_label(d)} missed its slot and was held.", d.channel, d.id)
+        n += 1
+    db.commit()
+    return n
+
+
+def _due_manual(db: Session, now: datetime) -> int:
+    """LinkedIn/Instagram: at the slot, remind the founder to post it herself."""
+    n = 0
+    for d in db.scalars(select(Delivery).where(Delivery.channel.in_(MANUAL_CHANNELS), Delivery.status == "scheduled",
+                                               Delivery.scheduled_at <= now)).all():
+        d.status, d.error_kind = "due_manual", None
+        d.error_message = "Ready to post: copy the approved text, post it on " + CHANNEL_NAME[d.channel] + ", then mark it as posted."
+        d.post.status = "due_manual"
+        add_alert(db, "info", f"Time to post {_label(d)} yourself. The approved text is ready to copy.", d.channel, d.id)
         n += 1
     db.commit()
     return n
@@ -167,7 +184,8 @@ def publish(db: Session, d: Delivery, now: datetime) -> None:
         _finish(db, d, "blocked", "brand_block", f"Blocked by brand rules before sending: {reasons}")
         add_alert(db, "error", f"{_label(d)} was blocked by a brand rule and not sent.", d.channel, d.id)
         return
-    text = render(post, rev.body)
+    payload = build_payload(db, post, rev)
+    text = payload["text"]
     d.sent_body = text
     if d.first_attempt_at is None:
         d.first_attempt_at = now
@@ -184,7 +202,7 @@ def publish(db: Session, d: Delivery, now: datetime) -> None:
     att = Attempt(delivery_id=d.id, number=d.attempts, started_at=now)
     db.add(att)
     db.commit()  # the in-flight record survives a crash during the call
-    result_pub = PUBLISHERS[d.channel].send(text, d.idempotency_key)
+    result_pub = PUBLISHERS[d.channel].send(payload, d.idempotency_key)
     _apply(db, d, att, result_pub, text, now)
 
 
@@ -206,6 +224,8 @@ def _apply(db: Session, d: Delivery, att: Attempt, r: PublishResult, text: str, 
         d.status, d.provider_message_id, d.provider_url = "published", r.message_id, r.url
         d.published_at, d.error_kind, d.error_message, d.lease_until = now, None, None, None
         d.post.status = "published"
+        for sub_id, eid in r.extra.get("email_ids", []):
+            db.add(EmailMessage(delivery_id=d.id, subscriber_id=sub_id, provider_email_id=eid))
         resolve_alerts(db, d.id)
         set_channel_state(db, d.channel, "ok", "Last send succeeded")
         db.commit()

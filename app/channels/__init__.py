@@ -1,3 +1,3 @@
-from app.channels import discord, telegram
+from app.channels import discord, email, telegram
 
-PUBLISHERS = {"telegram": telegram, "discord": discord}
+PUBLISHERS = {"telegram": telegram, "email": email, "discord": discord}

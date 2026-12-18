@@ -18,9 +18,17 @@ WARN = "warn"
 
 # Provider limits (official docs) and our editorial targets per channel.
 CHANNEL_RULES = {
-    "telegram": {"max_chars": 4096, "words": (15, 80), "max_hashtags": 3},
-    "discord": {"max_chars": 2000, "words": (40, 150), "max_hashtags": 2},
+    "telegram": {"max_chars": 4096, "words": (15, 80), "max_hashtags": 3, "hinglish": True},
+    "discord": {"max_chars": 2000, "words": (40, 150), "max_hashtags": 2, "hinglish": False},
+    # brand_voice.md: one main story, one product highlight, one recipe or tip.
+    "email": {"max_chars": 20000, "words": (120, 450), "max_hashtags": 0, "hinglish": False},
+    # brand_voice.md: founder's voice, first person, 120-250 words (inclusive).
+    "linkedin": {"max_chars": 3000, "words": (120, 250), "max_hashtags": 3, "hinglish": False},
+    # brand_voice.md: caption under 150 words, 3-5 hashtags, soft CTA at the end.
+    "instagram": {"max_chars": 2200, "words": (20, 149), "max_hashtags": 5, "min_hashtags": 3, "hinglish": True},
 }
+HINGLISH = re.compile(r"\b(?:ka|ki|hai|hain|yaar|kya|nahi|bhi|toh|mein|accha|achha|chalo|kuch|abhi|sabse|bas|ekdum)\b", re.I)
+FIRST_PERSON = re.compile(r"\b(?:I|I'm|I’ve|I've|my|me)\b")
 
 # How each product is usually written in copy.
 PRODUCT_ALIASES: dict[str, list[str]] = {
@@ -176,11 +184,20 @@ def check(
     founder_facts: str = "",
     uses_customer_content: bool = False,
     permission_ref: str = "",
+    subject: str = "",
 ) -> CheckResult:
     """Check one rendered post. `founder_facts` is text the founder typed as
     topic notes; numbers, offers and years that appear there count as sourced."""
     res = CheckResult()
     add = res.issues.append
+    if channel == "email":
+        subj = (subject or "").strip()
+        if not subj:
+            add(Issue("EMAIL_SUBJECT_MISSING", BLOCK, "The newsletter needs a subject line."))
+        elif len(subj) >= 50:
+            add(Issue("B11_SUBJECT_LENGTH", BLOCK, f"Subject is {len(subj)} characters. The brand guide wants it under 50."))
+        # Hard rules apply to the subject too: check it as part of the text.
+        text = f"{subj}\n\n{text or ''}"
     body = text or ""
     low = body.lower()
     facts_low = (founder_facts or "").lower()
@@ -303,7 +320,17 @@ def check(
         elif res.word_count > hi:
             add(Issue("CH_LONG", WARN, f"{res.word_count} words. Aim for {lo}-{hi} on {channel.title()}."))
         if len(tags) > rules["max_hashtags"] and len(tags) <= 5:
-            add(Issue("CH_HASHTAGS", WARN, f"{len(tags)} hashtags. They do little on {channel.title()}; keep at most {rules['max_hashtags']}."))
+            add(Issue("CH_HASHTAGS", WARN, f"{len(tags)} hashtags. Keep at most {rules['max_hashtags']} on {channel.title()}."))
+        if len(tags) < rules.get("min_hashtags", 0):
+            add(Issue("B09_HASHTAGS", WARN, f"{len(tags)} hashtags. Instagram captions should have 3 to 5."))
+        if not rules["hinglish"]:
+            m = HINGLISH.search(body)
+            if m:
+                add(Issue("B01_HINGLISH", WARN, f"Hinglish (\"{m.group(0)}\") is not used on {channel.title()}. Keep it to simple English.", _excerpt(body, m)))
+        if channel == "linkedin" and not FIRST_PERSON.search(body):
+            add(Issue("B10_FIRST_PERSON", WARN, "LinkedIn posts are in Priya's own voice: write in the first person."))
+        if channel == "email" and not re.search(r"\b(?:recipe|tip|try this|how to)\b", low):
+            add(Issue("B11_SECTIONS", WARN, "The newsletter should include one recipe or tip."))
     return res
 
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
@@ -25,6 +25,7 @@ class PublishResult:
     http_status: int | None = None
     detail: str = ""
     retry_after: float | None = None
+    extra: dict = field(default_factory=dict)
 
 
 @dataclass
