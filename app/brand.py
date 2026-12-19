@@ -58,14 +58,23 @@ NO_REFINED_SUGAR_SKUS = {"MM-BCK-03"}     # the only SKU whose facts say this
 SWEETENED_SKUS = {"MM-BCK-03", "MM-RCC-05", "MM-GFT-08"}
 
 COMPETITORS = [
-    "haldiram", "haldirams", "haldiram's", "lay's", "lays", "kurkure", "bingo",
+    "haldiram", "haldirams", "haldiram's", "lay's", "kurkure",
     "uncle chipps", "pringles", "doritos", "cheetos", "too yumm", "britannia",
     "parle", "sunfeast", "pepsico", "balaji wafers", "bikaji", "yoga bar",
     "yogabar", "slurrp farm", "soulfull", "tata soulfull", "the whole truth",
-    "open secret", "snackible", "farmley", "happilo", "true elements",
+    "snackible", "farmley", "happilo", "true elements",
     "kellogg", "kellogg's", "bagrry's", "saffola", "quaker", "oreo", "act ii",
     "go desi", "beyond snack", "4700bc", "wingreens", "tagz", "jus amazin",
-    "let's try",
+]
+# Brand names that are also ordinary English ("Priya lays out the mix",
+# "let's try this", "an open secret"). Only a brand when written as a name
+# and followed by a snack word.
+SNACK_WORDS = r"(?:chips|crisps|snacks?|namkeen|wafers?|puffs?|packets?|bars?|biscuits?|cookies|products?|brand|flavou?rs?|magic masala|classic salted|cream & onion)"
+AMBIGUOUS_COMPETITORS = [
+    re.compile(rf"\bLays\b(?:\s+\S+){{0,2}}\s+{SNACK_WORDS}\b", re.I),
+    re.compile(rf"\bBingo\b(?:\s+\S+){{0,2}}\s+{SNACK_WORDS}\b"),
+    re.compile(rf"\bLet[’']s Try\b(?:\s+\S+){{0,2}}\s+{SNACK_WORDS}\b"),
+    re.compile(rf"\bOpen Secret\b(?:\s+\S+){{0,2}}\s+{SNACK_WORDS}\b"),
 ]
 
 # Names that are ours, so a quote attributed to them is not customer content.
@@ -89,6 +98,8 @@ HEALTH_VERBS = (
 HEALTH_PATTERNS = [
     re.compile(rf"\b(?:{HEALTH_VERBS})\b.{{0,40}}\b(?:{CONDITIONS})", re.I),
     re.compile(rf"\b(?:{CONDITIONS})\b.{{0,25}}\b(?:friendly|safe|approved|control|management|relief|support|check|stable|steady)\b", re.I),
+    re.compile(rf"\b(?:safe|fine|okay|ok|suitable|good|great|perfect|ideal|best)\b.{{0,25}}\b(?:if you(?:'re| are)?|when you|for (?:anyone|people|those|someone) (?:with|who)|with)\b.{{0,25}}\b(?:{CONDITIONS})", re.I),
+    re.compile(rf"\b(?:people|those|anyone|someone|families|kids) (?:with|living with|managing)\b.{{0,15}}\b(?:{CONDITIONS})", re.I),
     re.compile(r"\bfor diabetics\b|\blow[- ]?(?:gi|glyc[ae]mic)\b|\bdoctor[- ](?:recommended|approved)\b|"
                r"\bclinically\b|\bmedicinal\b|\bheart[- ]healthy\b|\bkeeps? the doctor away\b", re.I),
 ]
@@ -97,7 +108,7 @@ WEIGHT_PATTERNS = [
         r"\blos(?:e|ing) (?:some |the )?(?:weight|belly fat|fat|kilos?|kgs?|pounds|inches)\b|"
         r"\bweight[- ]?(?:loss|management|control)\b|\bslim(?:ming)?(?: down)?\b|\bget slim\b|"
         r"\bshed(?:ding)? (?:a few |some |the )?(?:kilos?|kgs?|pounds|weight|fat|inches)\b|"
-        r"\bdrop(?:ping)? (?:a|one|two|\d+) ?(?:kilos?|kgs?|pounds|sizes?)\b|"
+        r"\b(?:drop(?:ped|ping)?|lost|los(?:e|ing)|shed(?:ding)?)\s+(?:a|one|two|three|a few|\d+(?:\.\d+)?)\s?(?:kilos?|kgs?|lbs?|pounds|sizes?|inches)\b|"
         r"\bburns? (?:belly )?fat\b|\bfat[- ]?(?:burn\w*|loss)\b|\blose \d+ ?(?:kg|kgs|kilos)\b|"
         r"\bflat (?:tummy|belly|stomach)\b|\bstay slim\b|\bmelts? (?:the )?fat\b|\bguilt-?free weight\b",
         re.I,
@@ -105,7 +116,8 @@ WEIGHT_PATTERNS = [
 ]
 SUGAR_FREE = re.compile(
     r"\bsugar[- ]?free\b|\bzero[- ](?:added )?sugar\b|\bno (?:added )?sugar\b|\bsugarless\b|"
-    r"\bwithout (?:any )?sugar\b|\b0 ?g (?:of )?sugar\b|\bunsweetened\b",
+    r"\bwithout (?:any )?sugar\b|\b(?:0|zero) ?(?:g|gm|gms|grams?)\b (?:of )?sugar\b|\bunsweetened\b|"
+    r"\bno sugar at all\b|\bsugar content of (?:0|zero)\b",
     re.I,
 )
 NO_REFINED_SUGAR = re.compile(r"\bno refined sugar\b|\bwithout refined sugar\b|\brefined[- ]sugar[- ]free\b", re.I)
@@ -115,6 +127,9 @@ CUSTOMER_PATTERNS = [
     re.compile(r"\b(?:says|said|writes|wrote|told us|messaged us)\s+[A-Z][a-z]+"),
     re.compile(r"[\"“][^\"”]{8,}[\"”]\s*[-—–]\s*([A-Z][a-z]+)"),
     re.compile(r"\b([A-Z][a-z]+) from [A-Z][a-z]+ (?:says|writes|told|loves)\b"),
+    re.compile(r"\b([A-Z][a-z]+),\s+(?:a|an|one of our|our)\s+(?:[\w’'-]+\s+){0,3}"
+               r"(?:regulars?|customers?|fans?|buyers?|subscribers?|shoppers?|community members?|members?)\b"),
+    re.compile(r"\b(?:our|a) (?:regular|loyal|longtime|long-time) (?:customer|buyer|shopper|fan)s?,?\s+([A-Z][a-z]+)\b"),
 ]
 AVOID_WORDS = re.compile(r"\bguilt[- ]?free\b|\bsuperfoods?\b|\bmiracle\w*\b|\bdetox\w*\b|\bclean eating\b", re.I)
 COMPARISON = re.compile(r"\b(?:unlike|better than|healthier than) (?:other|those|regular|most|typical) \w+", re.I)
@@ -191,6 +206,30 @@ def products_in(text: str) -> list[str]:
     return found
 
 
+def _baked_target(low: str) -> str | None:
+    """Which product the word "baked" describes, when the sentence says so
+    plainly: "<product> is/are baked" or "baked <product>"."""
+    for m in re.finditer(r"\bbaked\b", low):
+        before = low[max(0, m.start() - 45):m.start()]
+        for sku, aliases in PRODUCT_ALIASES.items():
+            for a in aliases:
+                if re.search(rf"{re.escape(a)}\s+(?:is|are|were|was|come|comes|get|gets)\s+(?:\w+\s+)?$", before):
+                    return sku
+        after = low[m.end():m.end() + 45]
+        best = None
+        for sku, aliases in PRODUCT_ALIASES.items():
+            for a in aliases:
+                i = after.find(a)
+                gap = after[:i]
+                # Only adjectives between: no comma, no "and/with/or".
+                if i != -1 and re.fullmatch(r"[\s\w'’-]{0,25}", gap) and not re.search(r"\b(?:and|with|or|than|plus)\b", gap) \
+                        and (best is None or i < best[0]):
+                    best = (i, sku)
+        if best:
+            return best[1]
+    return None
+
+
 def count_words(text: str) -> int:
     return len(WORD.findall(text))
 
@@ -231,6 +270,11 @@ def check(
     if not body.strip():
         add(Issue("EMPTY", BLOCK, "The post is empty."))
         return res
+    raw = body
+    # Hard rules read the text as one line, so a claim split across a line
+    # break ("help lower\nblood sugar") is still one claim.
+    body = re.sub(r"\s+", " ", body)
+    low = body.lower()
 
     # ---- Hard rules (brand_voice.md "Never say") -------------------------
     for pat in HEALTH_PATTERNS:
@@ -261,7 +305,9 @@ def check(
     for pat in CUSTOMER_PATTERNS:
         for m in pat.finditer(body):
             name = (m.group(1) if m.groups() else "") or ""
-            if name.lower() in TEAM_NAMES or any(t in m.group(0).lower() for t in TEAM_NAMES):
+            # A named pattern is judged by the name alone ("Ananya, a Millet
+            # Mama regular" is a customer even though our brand is in it).
+            if (name.lower() in TEAM_NAMES) if name else any(t in m.group(0).lower() for t in TEAM_NAMES):
                 continue
             customer_hit = m
             break
@@ -273,11 +319,18 @@ def check(
                   _excerpt(body, customer_hit) if customer_hit else ""))
     elif uses_customer_content or customer_hit:
         add(Issue("B07_PERMISSION_ON_FILE", WARN, f"Uses customer content. Written permission recorded: {permission_ref.strip()}"))
+    comp_hit = None
     for comp in COMPETITORS:
-        m = re.search(rf"(?<![\w]){re.escape(comp)}(?![\w])", low)
-        if m:
-            add(Issue("B08_COMPETITOR", BLOCK, "Mentions another brand's product. Never post about competitors.", body[max(0, m.start()-20):m.end()+20]))
+        comp_hit = re.search(rf"(?<![\w]){re.escape(comp)}(?![\w])", low)
+        if comp_hit:
             break
+    if not comp_hit:
+        for pat in AMBIGUOUS_COMPETITORS:
+            comp_hit = pat.search(body)
+            if comp_hit:
+                break
+    if comp_hit:
+        add(Issue("B08_COMPETITOR", BLOCK, "Mentions another brand's product. Never post about competitors.", _excerpt(body, comp_hit)))
 
     # ---- Product facts (products.csv) -------------------------------------
     m = re.search(r"\bbaked\b", low)
@@ -286,7 +339,12 @@ def check(
             add(Issue("FACT_BAKED", BLOCK, "Only Ragi Chips are documented as baked. Puffs are puffed and the namkeen is roasted.", _excerpt(body, m)))
         else:
             others = [s for s in mentioned if s not in BAKED_SKUS]
-            if others and not (set(mentioned) & BAKED_SKUS):
+            target = _baked_target(low)
+            if target and target not in BAKED_SKUS:
+                add(Issue("FACT_BAKED", BLOCK, f"\"Baked\" describes {_names([target])}, which is not documented as baked. Only Ragi Chips are.", _excerpt(body, m)))
+            elif target:
+                pass
+            elif others and not (set(mentioned) & BAKED_SKUS):
                 add(Issue("FACT_BAKED", BLOCK, f"\"Baked\" used for {_names(others)}, which are not documented as baked. Only Ragi Chips are.", _excerpt(body, m)))
             elif others:
                 add(Issue("FACT_BAKED_CHECK", WARN, "\"Baked\" appears next to products that are not baked. Make sure it only describes Ragi Chips.", _excerpt(body, m)))
@@ -344,8 +402,8 @@ def check(
     # ---- Channel format ---------------------------------------------------
     rules = CHANNEL_RULES.get(channel)
     if rules:
-        if len(body) > rules["max_chars"]:
-            add(Issue("CH_TOO_LONG", BLOCK, f"{len(body)} characters. {channel.title()} accepts at most {rules['max_chars']}."))
+        if len(raw) > rules["max_chars"]:
+            add(Issue("CH_TOO_LONG", BLOCK, f"{len(raw)} characters. {channel.title()} accepts at most {rules['max_chars']}."))
         lo, hi = rules["words"]
         if res.word_count < lo:
             add(Issue("CH_SHORT", WARN, f"{res.word_count} words. Aim for {lo}-{hi} on {channel.title()}."))

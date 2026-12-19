@@ -52,11 +52,10 @@ def _classify_error(status: int, body: dict) -> PublishResult:
         return PublishResult(CONFIG, http_status=status, detail=desc)
     if status == 400:
         return PublishResult(PERMANENT, http_status=status, detail=desc)
-    if status in (502, 503):
-        # Gateway refused before Telegram handled the request.
-        return PublishResult(RETRYABLE, http_status=status, detail=desc or "Telegram unavailable")
     if status >= 500:
-        # 500/504 can happen after the message was stored: do not blind-retry.
+        # Any 5xx (including a 502/503 from a gateway) can arrive after the
+        # message was stored. Telegram has no idempotency key, so never
+        # blind-retry: reconcile from the channel_post webhook or hold it.
         return PublishResult(AMBIGUOUS, http_status=status, detail=desc or "Telegram server error")
     return PublishResult(PERMANENT, http_status=status, detail=desc or f"HTTP {status}")
 

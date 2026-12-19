@@ -162,3 +162,33 @@ def test_protein_claims_blocked():
     assert "FACT_PROTEIN" in blocks
     ok, _ = codes("Ragi Chips have 5 g protein per pack.")
     assert "FACT_PROTEIN" not in ok
+
+
+# Codex QA findings (19 Dec) and the false positives found while fixing them.
+@pytest.mark.parametrize("text,code", [
+    ("Ragi Chips are safe if you have diabetes.", "B04_HEALTH_CLAIM"),
+    ("Ragi Chips help lower\nblood sugar.", "B04_HEALTH_CLAIM"),
+    ("Good news for people with diabetes: Ragi Chips.", "B04_HEALTH_CLAIM"),
+    ("I dropped 5 kg by eating these cookies every afternoon. You can too.", "B05_WEIGHT_LOSS"),
+    ("Our Bajra Jaggery Cookies contain zero grams of sugar.", "B06_SUGAR_FREE"),
+    ("Meet Ananya, a Millet Mama regular. She buys our chips every Friday.", "B07_CUSTOMER_CONTENT"),
+    ("Riya, one of our loyal customers, loves the cookies.", "B07_CUSTOMER_CONTENT"),
+    ("Our baked Masala Jowar Puffs pair nicely with Ragi Chips.", "FACT_BAKED"),
+    ("Masala Jowar Puffs are baked and crunchy.", "FACT_BAKED"),
+    ("Grab a pack of Lays chips instead.", "B08_COMPETITOR"),
+])
+def test_codex_findings_block(text, code):
+    assert code in {i.code for i in check(text, "telegram").blocks}
+
+
+@pytest.mark.parametrize("text", [
+    "Priya lays out the breakfast mix on our Pune kitchen counter before opening.",
+    "Let's try something new this weekend: Ragi Chips with chai.",
+    "It's an open secret in our kitchen that Priya loves the breakfast mix.",
+    "Bingo! Your desk snack is sorted.",
+    "Our baked Ragi Chips and Masala Jowar Puffs make a good pair.",
+    "Ragi Chips are baked, and our Masala Jowar Puffs are puffed not fried.",
+    "Meet Priya, our founder, who started in a Pune kitchen.",
+])
+def test_ordinary_copy_is_not_blocked(text):
+    assert not check(text, "telegram").blocked

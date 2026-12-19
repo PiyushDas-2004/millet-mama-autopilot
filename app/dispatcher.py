@@ -94,11 +94,15 @@ def tick(db: Session, now: datetime | None = None, limit: int = 20) -> dict:
     return summary
 
 
+def _due_clause(now: datetime):
+    return or_(and_(Delivery.status == "scheduled", Delivery.scheduled_at <= now),
+               and_(Delivery.status == "retry_wait", Delivery.next_attempt_at <= now))
+
+
 def _due_ids(db: Session, now: datetime, limit: int) -> list[int]:
     q = (select(Delivery.id)
          .where(Delivery.channel.in_(API_CHANNELS))
-         .where(or_(and_(Delivery.status == "scheduled", Delivery.scheduled_at <= now),
-                    and_(Delivery.status == "retry_wait", Delivery.next_attempt_at <= now)))
+         .where(_due_clause(now))
          .order_by(Delivery.scheduled_at).limit(limit))
     return list(db.scalars(q))
 
@@ -107,7 +111,9 @@ def _claim(db: Session, delivery_id: int, now: datetime) -> bool:
     """Atomic: only one caller can move a due delivery to 'publishing'."""
     res = db.execute(
         update(Delivery)
-        .where(Delivery.id == delivery_id, Delivery.status.in_(DUE_STATUSES))
+        # Re-check "due" here, not only in _due_ids: a stale candidate list
+        # must not claim a row that another tick just put in retry_wait.
+        .where(Delivery.id == delivery_id, _due_clause(now))
         .values(status="publishing", lease_until=now + timedelta(seconds=config.settings.lease_seconds),
                 attempts=Delivery.attempts + 1, updated_at=now)
         .execution_options(synchronize_session=False)

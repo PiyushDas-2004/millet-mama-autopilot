@@ -63,7 +63,9 @@ def test_a10_rate_limit_retries_and_other_channel_unaffected(db, providers, fake
 
 def test_a10_transient_gives_up_after_max_attempts(db, providers, fake_llm):
     now = utcnow()
-    providers.telegram_script = [httpx.Response(502, json={"ok": False, "description": "Bad Gateway"})] * 10
+    def refused(request):  # connection refused: nothing reached Telegram, so retrying is safe
+        raise httpx.ConnectError("connection refused", request=request)
+    providers.telegram_script = [refused] * 10
     tg, _ = _schedule_both(db, now)
     t = now
     for _ in range(8):
@@ -291,3 +293,33 @@ def test_a18_llm_failure_keeps_topic(db, providers, monkeypatch):
         services.create_topic(db, "exam season snacking", "Snack moments")  # duplicate
     with pytest.raises(services.WorkflowError):
         services.create_topic(db, "  ", "Snack moments")
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_a12_telegram_5xx_is_held_not_retried(db, providers, fake_llm, status):
+    """Codex QA: a gateway 502/503 may arrive after Telegram stored the post."""
+    now = utcnow()
+    providers.telegram_script = [httpx.Response(status, json={"ok": False, "description": "Bad Gateway"})]
+    tg, dc = _schedule_both(db, now)
+    dispatcher.tick(db, now)
+    dispatcher.tick(db, now + minutes(10))
+    assert _delivery(db, tg).status == "needs_review"
+    assert len(providers.sends("telegram")) == 1
+    assert _delivery(db, dc).status == "published"
+
+
+def test_a09_stale_candidate_cannot_skip_retry_wait(db, providers, fake_llm):
+    """Codex QA: a tick holding an old due-list must not claim a row that is now waiting."""
+    now = utcnow()
+    providers.telegram_script = [httpx.Response(429, json={"ok": False, "description": "Too Many Requests",
+                                                           "parameters": {"retry_after": 120}})]
+    tg, _ = _schedule_both(db, now)
+    d = _delivery(db, tg)
+    stale = dispatcher._due_ids(db, now, limit=10)
+    assert d.id in stale
+    dispatcher.tick(db, now)
+    assert _delivery(db, tg).status == "retry_wait"
+    assert not dispatcher._claim(db, d.id, now)
+    assert len(providers.sends("telegram")) == 1
+    dispatcher.tick(db, now + minutes(3))
+    assert _delivery(db, tg).status == "published"
