@@ -581,3 +581,7 @@ dialog::backdrop { background: rgba(28, 25, 23, .25); }
 .auth-copy li .icon { color: #d6d3d1; }
 .auth-form h1 { font-size: 20px; }
 .auth-form .btn { height: 36px; }
+@media (max-width: 640px) {
+  .table.rows-sm td.hide-md, .table.rows-sm td.hide-sm { display: none; }
+  .table.rows-sm td.keep-sm { display: block; }
+}

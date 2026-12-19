@@ -312,10 +312,8 @@ def home(request: Request, db: Session = Depends(get_db), user: str = Depends(re
         "clicks": db.scalar(select(func.count(LinkClick.id)).where(LinkClick.clicked_at >= week_ago)) or 0,
         "drafts": db.scalar(select(func.count(Post.id)).where(Post.status == "draft", Post.current_revision_id.is_not(None))) or 0,
     }
-    hour = to_local(now).hour
-    greeting = "Good morning" if hour < 12 else ("Good afternoon" if hour < 17 else "Good evening")
     return templates.TemplateResponse(request, "home.html", _ctx(
-        request, db, attention=attention, to_review=to_review, upcoming=upcoming, stats=stats, greeting=greeting,
+        request, db, attention=attention, to_review=to_review, upcoming=upcoming, stats=stats,
         goals=planning.goal_status(db, now), suggestions=suggestions,
         pillars=db.scalars(select(Pillar)).all(), products=db.scalars(select(Product)).all()))
 
