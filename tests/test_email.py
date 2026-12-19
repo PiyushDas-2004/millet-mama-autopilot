@@ -35,6 +35,7 @@ def test_email_sends_once_to_each_subscriber(db, providers, fake_llm):
     sent = providers.sends("brevo")[0][3]
     assert sent["subject"] == "Your 4pm desk slump, sorted"
     assert "Unsubscribe" in sent["htmlContent"] and "/unsubscribe/" in sent["textContent"]
+    assert sent["headers"]["List-Unsubscribe"].startswith("<https://") and sent["headers"]["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
     assert sent["tags"] == [d.idempotency_key]
 
 

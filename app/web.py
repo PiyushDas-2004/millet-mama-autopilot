@@ -227,7 +227,17 @@ def shop(request: Request, db: Session = Depends(get_db)):
 
 
 @app.get("/unsubscribe/{token}", response_class=HTMLResponse)
+def unsubscribe_page(token: str, request: Request):
+    """Opening the link only asks. Mail scanners open links in emails on their
+    own, so a GET must never unsubscribe anyone."""
+    return templates.TemplateResponse(request, "message.html", {
+        "title": "Unsubscribe from the newsletter?", "body": "You'll stop getting the Millet Mama test newsletter.",
+        "action": f"/unsubscribe/{token}", "button": "Unsubscribe"})
+
+
+@app.post("/unsubscribe/{token}", response_class=HTMLResponse)
 def unsubscribe(token: str, request: Request, db: Session = Depends(get_db)):
+    """The confirm button, and RFC 8058 one-click (List-Unsubscribe-Post) from mail apps."""
     sub = db.scalars(select(Subscriber).where(Subscriber.unsubscribe_token == token)).first()
     if sub:
         sub.status = "unsubscribed"

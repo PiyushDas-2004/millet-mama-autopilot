@@ -152,3 +152,29 @@ def test_weekly_cap_prompt_then_override_in_the_browser_flow(client, db):
 def test_calendar_api_defaults_to_this_month(client):
     r = client.get("/api/calendar", headers=API)
     assert r.status_code == 200 and isinstance(r.json(), list)
+
+
+def test_user_text_is_escaped_everywhere(client, db):
+    """Security basics: a topic title, an edited draft and a subscriber name with HTML never render as markup."""
+    evil = '<script>alert("x")</script><img src=x onerror=alert(1)>'
+    client.post("/login", data={"password": "test-pass"})
+    tid = client.post("/api/topics", json={"title": f"Snack ideas {evil}", "pillar": "Snack moments"}, headers=API).json()["id"]
+    (p,) = client.post(f"/api/topics/{tid}/generate", json={"channels": ["telegram"]}, headers=API).json()["posts"]
+    client.post(f"/api/posts/{p['id']}/revisions", json={"body": f"Crunchy chai-time snack {evil}"}, headers=API)
+    client.post("/api/subscribers", json={"email": "x@example.org", "name": evil}, headers=API)
+    for path in ["/", "/topics", f"/topics/{tid}", "/calendar", "/activity", "/settings"]:
+        html = client.get(path).text
+        assert "<script>alert" not in html and "<img src=x" not in html, path
+    from app.content import email_html
+    assert "<script>" not in email_html(f"Hello {evil}", "https://mm.example/unsubscribe/t")
+
+
+def test_unsubscribe_needs_a_click_not_a_link_scanner(client, db):
+    from app.models import Subscriber
+    client.post("/api/subscribers", json={"email": "reader@example.org", "name": "Reader"}, headers=API)
+    sub = db.query(Subscriber).filter_by(email="reader@example.org").one()
+    page = client.get(f"/unsubscribe/{sub.unsubscribe_token}")   # what a mail scanner does
+    assert page.status_code == 200 and 'method="post"' in page.text
+    db.refresh(sub); assert sub.status == "subscribed"
+    client.post(f"/unsubscribe/{sub.unsubscribe_token}")          # the button, or one-click from Gmail
+    db.refresh(sub); assert sub.status == "unsubscribed"

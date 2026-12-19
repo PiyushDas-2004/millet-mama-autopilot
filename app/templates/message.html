@@ -13,6 +13,7 @@
     <div class="logo" style="justify-content:center;padding:0 0 16px"><span class="logo-mark">M</span><span>Millet Mama</span></div>
     <h1 style="margin-bottom:6px">{{ title }}</h1>
     <p class="muted">{{ body }}</p>
+    {% if action %}<form method="post" action="{{ action }}" style="margin-top:18px"><button class="btn btn-primary" style="width:100%">{{ button }}</button></form>{% endif %}
   </div>
 </div>
 </body>

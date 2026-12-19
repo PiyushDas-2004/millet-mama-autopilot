@@ -108,7 +108,10 @@ def send(payload: dict, idempotency_key: str) -> PublishResult:
             "htmlContent": r["html"],
             "textContent": r["text"],
             "tags": [idempotency_key],
-            "headers": {"IdempotencyKey": f"{idempotency_key}-{r['subscriber_id']}"},
+            "headers": {"IdempotencyKey": f"{idempotency_key}-{r['subscriber_id']}",
+                        # RFC 8058 one-click unsubscribe: Gmail and Outlook show their own button.
+                        "List-Unsubscribe": f"<{r['unsubscribe_url']}>",
+                        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
         }
         try:
             with client() as c:
