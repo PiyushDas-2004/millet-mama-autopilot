@@ -4,14 +4,14 @@ Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a bu
 
 ## For reviewers: the ten-minute test
 
-1. Open the live app and sign in with the password from the portal's reviewer-access field.
-2. **Today → New topic**: type your topic, pick a pillar, **Add topic**.
-3. On the topic page, keep **Telegram** and **Email newsletter** ticked, press **Generate** (about 10 seconds).
-4. For each draft: read the brand check and the exact preview, press **Approve this version**.
+1. Open https://millet-mama-autopilot.onrender.com and sign in with the password from the portal's reviewer-access field. (Health and scheduler status: `/healthz`.)
+2. **Overview → New topic**: type your topic, pick a pillar (and a product if you like), **Create topic**.
+3. On the topic page, keep **Telegram** and **Email newsletter** ticked, press **Generate drafts** (about 10–20 seconds).
+4. For each draft: read the brand check and the exact preview, press **Approve version 1** (approval is tied to that exact text; editing it cancels any pending send).
 5. **Schedule**: the time box is pre-filled with ten minutes from now (India time). Press **Schedule** on both.
 6. Close the browser. An external cron calls the server every minute; posts go out within about a minute of the time.
 7. Check the destinations:
-   - Telegram: the public test channel (link in the reviewer-access field) opens without an account at `t.me/s/<channel>`.
+   - Telegram: the public test channel opens without an account at https://t.me/s/milletmama_test.
    - Email: add your address under **Settings → Newsletter test list** before step 5. Because the sending domain is a free `dpdns.org` name, the email may land in **spam**; Brevo's log in the app still shows it as delivered.
 8. Back in the app: **Activity** shows each send with provider ids and links; **Performance** shows clicks, reactions and email delivery; **Calendar** shows the month.
 
