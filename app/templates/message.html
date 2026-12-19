@@ -4,9 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{ title }} · Millet Mama</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=5">
 </head>
-<body class="login">
-<div class="card loginbox"><h1>{{ title }}</h1><p>{{ body }}</p></div>
+<body>
+<div class="auth-main" style="min-height:100vh">
+  <div class="card card-body" style="width:min(420px,100%);text-align:center">
+    <div class="logo" style="justify-content:center;padding:0 0 16px"><span class="logo-mark">M</span><span>Millet Mama</span></div>
+    <h1 style="margin-bottom:6px">{{ title }}</h1>
+    <p class="muted">{{ body }}</p>
+  </div>
+</div>
 </body>
 </html>

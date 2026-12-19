@@ -1,19 +1,41 @@
-<!doctype html>
+{% from "_macros.html" import icon %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sign in · Millet Mama</title>
-<link rel="stylesheet" href="/static/app.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=5">
 </head>
-<body class="login">
-<form method="post" action="/login" class="card loginbox">
-  <h1><span class="dot"></span>Millet Mama</h1>
-  <p class="muted">Marketing autopilot. Sign in to plan, approve and schedule posts.</p>
-  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
-  <label>Password <input type="password" name="password" autofocus required autocomplete="current-password"></label>
-  <input type="hidden" name="next" value="{{ next }}">
-  <button class="primary" type="submit">Sign in</button>
-</form>
+<body>
+<div class="auth">
+  <aside class="auth-side">
+    <div class="logo"><span class="logo-mark">M</span><span>Millet Mama<small>Marketing</small></span></div>
+    <div class="auth-copy">
+      <h2>Plan once. Approve in a click. Publish on time, even when you're offline.</h2>
+      <ul>
+        <li>{{ icon('sparkles') }}<span>On-brand drafts for Telegram, email, LinkedIn and Instagram, using only facts you can stand behind.</span></li>
+        <li>{{ icon('shield') }}<span>Health claims, weight-loss promises and sugar-free claims are blocked before anything is sent.</span></li>
+        <li>{{ icon('clock') }}<span>Scheduled posts go out from the server, once, with every failure explained.</span></li>
+      </ul>
+    </div>
+    <p class="fine">Fictional brand · test accounts only</p>
+  </aside>
+  <main class="auth-main">
+    <form method="post" action="/login" class="auth-form">
+      <div>
+        <h1>Sign in</h1>
+        <p class="muted" style="margin-top:4px">Use the workspace password.</p>
+      </div>
+      {% if error %}<div class="banner error" style="margin:0">{{ icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+      <label class="field"><span>Password</span>
+        <input class="input" type="password" name="password" autofocus required autocomplete="current-password"></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn-primary" type="submit">Continue</button>
+    </form>
+  </main>
+</div>
 </body>
 </html>

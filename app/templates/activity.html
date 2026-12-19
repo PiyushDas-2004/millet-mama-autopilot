@@ -1,54 +1,63 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, chan %}
+{% from "_macros.html" import icon, status, chan, empty %}
+{% block title %}Activity{% endblock %}
 {% block content %}
-<div class="bar">
-  <h1>Activity</h1>
-  <form method="post" action="/api/tick-now"><input type="hidden" name="next" value="/activity"><button class="btn">Run the scheduler now</button></form>
+<div class="page-head">
+  <div><h1>Activity</h1><p class="sub">Every send, retry and failure, with what happened and what to do.</p></div>
+  <div class="actions">
+    <form method="post" action="/api/tick-now"><input type="hidden" name="next" value="/activity"><button class="btn">{{ icon('refresh') }} Run scheduler now</button></form>
+  </div>
 </div>
 
-<section class="card">
-  <h2>Alerts</h2>
+{% set open = alerts | selectattr('resolved_at', 'none') | list %}
+<section class="card mb">
+  <div class="card-head"><div><h2>Alerts</h2><p>Failures and posts waiting for you. They resolve on their own when the send succeeds.</p></div>
+    {% if open %}<span class="badge st-failed">{{ open|length }} open</span>{% endif %}</div>
   {% if alerts %}
   <ul class="list">
-    {% for a in alerts %}
-    <li class="alert-{{ a.level }} {{ 'resolved' if a.resolved_at }}">
-      <span class="small muted">{{ a.created_at|fmt }}</span> {{ a.message }}
-      {% if a.resolved_at %}<span class="badge st-published">resolved</span>
-      {% else %}<form method="post" action="/api/alerts/{{ a.id }}/dismiss" class="inline"><input type="hidden" name="next" value="/activity"><button class="link">Dismiss</button></form>{% endif %}
+    {% for a in alerts[:12] %}
+    <li class="{{ 'dim' if a.resolved_at }}">
+      <span style="color:{{ 'var(--red)' if a.level == 'error' else ('var(--amber)' if a.level == 'warning' else 'var(--blue)') }}">{{ icon('alert' if a.level != 'info' else 'clock') }}</span>
+      <span class="grow"><span class="title" style="white-space:normal">{{ a.message }}</span><span class="meta num">{{ a.created_at|fmt }}</span></span>
+      {% if a.resolved_at %}<span class="badge st-published">Resolved</span>
+      {% else %}<form method="post" action="/api/alerts/{{ a.id }}/dismiss" class="inline"><input type="hidden" name="next" value="/activity"><button class="btn btn-sm btn-ghost">Dismiss</button></form>{% endif %}
     </li>
     {% endfor %}
   </ul>
-  {% else %}<p class="muted">No alerts.</p>{% endif %}
+  {% else %}{{ empty('check-circle', 'No alerts. Everything sent as planned.') }}{% endif %}
 </section>
 
-<form class="filters" method="get">
-  <label>Status
-    <select name="status" onchange="this.form.submit()">
-      <option value="">All</option>
-      {% for k, v in STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}
-    </select>
-  </label>
-</form>
-<div class="tblwrap">
-<table class="tbl">
-  <thead><tr><th>Due</th><th>Channel</th><th>Topic</th><th>Status</th><th>Tries</th><th>Result</th></tr></thead>
-  <tbody>
-  {% for d in deliveries %}
-    <tr>
-      <td class="nowrap">{{ d.scheduled_at|fmt }}</td>
-      <td>{{ chan(d.channel) }}</td>
-      <td><a href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a></td>
-      <td>{{ status(d.status) }}</td>
-      <td>{{ d.attempts }}</td>
-      <td class="small">
-        {% if d.status == 'published' %}{{ d.published_at|fmt }}{% if d.provider_url %} · <a href="{{ d.provider_url }}" target="_blank" rel="noopener">open</a>{% endif %}
-        {% else %}{{ d.error_message or '' }}{% endif %}
-      </td>
-    </tr>
-  {% else %}
-    <tr><td colspan="6" class="muted">Nothing here yet.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
-</div>
+<section class="card">
+  <form class="toolbar" method="get">
+    <div class="left"><h2>Sends</h2></div>
+    <div class="right">
+      <select class="select" name="status" onchange="this.form.submit()" aria-label="Status" style="width:170px">
+        <option value="">All statuses</option>
+        {% for k, v in STATUS_LABELS.items() %}<option value="{{ k }}" {{ 'selected' if k == status }}>{{ v }}</option>{% endfor %}
+      </select>
+    </div>
+  </form>
+  {% if deliveries %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Scheduled</th><th>Channel</th><th>Topic</th><th>Status</th><th class="hide-sm right">Tries</th><th class="hide-sm">Result</th></tr></thead>
+    <tbody>
+    {% for d in deliveries %}
+      <tr>
+        <td class="nowrap num">{{ d.scheduled_at|fmt('%d %b, %I:%M %p') }}</td>
+        <td>{{ chan(d.channel) }}</td>
+        <td class="wrap"><a class="title" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a></td>
+        <td>{{ status(d.status) }}</td>
+        <td class="hide-sm right num">{{ d.attempts }}</td>
+        <td class="hide-sm text small muted">
+          {% if d.status == 'published' %}{{ d.published_at|fmt('%d %b, %I:%M %p') }}{% if d.provider_url %} · <a class="link" href="{{ d.provider_url }}" target="_blank" rel="noopener">Open</a>{% endif %}
+          {% else %}{{ d.error_message or '—' }}{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}{{ empty('activity', 'No sends yet.') }}{% endif %}
+</section>
 {% endblock %}

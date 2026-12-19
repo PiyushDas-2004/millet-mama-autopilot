@@ -41,6 +41,15 @@ PRODUCT_ALIASES: dict[str, list[str]] = {
     "MM-KDS-07": ["kids tiffin pack", "tiffin pack"],
     "MM-GFT-08": ["gift box", "sankranti box"],
 }
+SKU_NAMES = {"MM-RCH-01": "Ragi Chips", "MM-JPF-02": "Masala Jowar Puffs", "MM-BCK-03": "Bajra Jaggery Cookies",
+             "MM-FMX-04": "Foxtail Millet Breakfast Mix", "MM-RCC-05": "Ragi Choco Cookies", "MM-MXN-06": "Millet Namkeen Mix",
+             "MM-KDS-07": "Kids Tiffin Pack", "MM-GFT-08": "Sankranti Gift Box"}
+
+
+def _names(skus) -> str:
+    return ", ".join(SKU_NAMES.get(s, s) for s in skus)
+
+
 BAKED_SKUS = {"MM-RCH-01"}               # the only SKU whose facts say "Baked"
 NO_MAIDA_SKUS = {"MM-RCH-01", "MM-RCC-05"}  # the SKUs whose facts say "no maida"
 NO_MAIDA = re.compile(r"\bno maida\b|\bmaida[- ]free\b|\bwithout (?:any )?maida\b|\bzero maida\b", re.I)
@@ -160,9 +169,17 @@ class CheckResult:
         }
 
 
-def _excerpt(text: str, m: re.Match) -> str:
-    start, end = max(0, m.start() - 20), min(len(text), m.end() + 20)
-    return text[start:end].replace("\n", " ").strip()
+def _excerpt(text: str, m: re.Match, pad: int = 24) -> str:
+    """The match with a little context, cut at word boundaries."""
+    start, end = max(0, m.start() - pad), min(len(text), m.end() + pad)
+    if start > 0:
+        sp = text.find(" ", start, m.start())
+        start = sp + 1 if sp != -1 else start
+    if end < len(text):
+        sp = text.rfind(" ", m.end(), end)
+        end = sp if sp != -1 else end
+    out = text[start:end].replace("\n", " ").strip()
+    return ("…" if start > 0 else "") + out + ("…" if end < len(text) else "")
 
 
 def products_in(text: str) -> list[str]:
@@ -270,14 +287,14 @@ def check(
         else:
             others = [s for s in mentioned if s not in BAKED_SKUS]
             if others and not (set(mentioned) & BAKED_SKUS):
-                add(Issue("FACT_BAKED", BLOCK, f"\"Baked\" used for {', '.join(others)}, which are not documented as baked. Only Ragi Chips are.", _excerpt(body, m)))
+                add(Issue("FACT_BAKED", BLOCK, f"\"Baked\" used for {_names(others)}, which are not documented as baked. Only Ragi Chips are.", _excerpt(body, m)))
             elif others:
                 add(Issue("FACT_BAKED_CHECK", WARN, "\"Baked\" appears next to products that are not baked. Make sure it only describes Ragi Chips.", _excerpt(body, m)))
     m = NO_MAIDA.search(body)
     if m:
         others = [s for s in mentioned if s not in NO_MAIDA_SKUS]
         if others and not (set(mentioned) & NO_MAIDA_SKUS):
-            add(Issue("FACT_NO_MAIDA", BLOCK, f"\"No maida\" is only documented for Ragi Chips and Ragi Choco Cookies, not {', '.join(others)}.", _excerpt(body, m)))
+            add(Issue("FACT_NO_MAIDA", BLOCK, f"\"No maida\" is only documented for Ragi Chips and Ragi Choco Cookies, not {_names(others)}.", _excerpt(body, m)))
         elif others:
             add(Issue("FACT_NO_MAIDA_CHECK", WARN, "\"No maida\" appears next to products where it isn't documented. Make sure it only describes Ragi Chips or Ragi Choco Cookies.", _excerpt(body, m)))
         elif not mentioned and re.search(r"\b(?:all|every(?:thing)?|our snacks|our products)\b", low):

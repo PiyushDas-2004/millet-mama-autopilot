@@ -3,23 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Millet Mama shop (demo)</title>
-<link rel="stylesheet" href="/static/app.css">
+<title>Millet Mama · Shop (demo)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=5">
 </head>
-<body class="shop">
-<header class="top"><span class="brand"><span class="dot"></span>Millet Mama</span></header>
-<main>
-  <p class="flash warnf">Demo storefront for a fictional brand. Links in our posts land here so we can count clicks. Nothing is for sale.</p>
-  <h1>Honest millet snacks from Pune</h1>
+<body>
+<div class="public">
+  <div class="logo" style="padding:0 0 24px"><span class="logo-mark">M</span><span>Millet Mama<small>Honest millet snacks from Pune</small></span></div>
+  <div class="banner warn">This is a demo storefront for a fictional brand. Links in our posts land here so we can count clicks. Nothing is for sale.</div>
+  <h1 style="font-size:24px;margin-bottom:16px">Our snacks</h1>
   <div class="products">
     {% for p in products %}
     <div class="card product" id="{{ p.sku }}">
       <h2>{{ p.name }}</h2>
-      <p class="price">₹{{ p.price_inr }} <span class="muted">· {{ p.pack_size }}</span></p>
-      <p class="small">{{ p.key_facts.replace(';', ' ·') }}</p>
+      <div class="price">₹{{ p.price_inr }} <span class="muted small" style="font-weight:500">· {{ p.pack_size }}</span></div>
+      <p class="small muted">{{ p.key_facts.replace(';', ' ·') }}</p>
     </div>
     {% endfor %}
   </div>
-</main>
+</div>
 </body>
 </html>

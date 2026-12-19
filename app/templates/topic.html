@@ -1,172 +1,205 @@
 {% extends "base.html" %}
-{% from "_macros.html" import status, chan %}
+{% from "_macros.html" import icon, status, chan, chmark %}
+{% block title %}{{ t.title }}{% endblock %}
 {% block content %}
-<p class="crumbs"><a href="/topics">Topics</a> ›</p>
-<h1>{{ t.title }}</h1>
-<p class="muted">
-  <span class="tag">{{ t.pillar }}</span>
-  {% if product %}<span class="tag">{{ product.name }} · ₹{{ product.price_inr }} · {{ product.pack_size }}</span>{% endif %}
-  {% if t.suggested_at %}<span class="tag">Suggested: {{ t.suggested_at|fmt }}</span>{% endif %}
-</p>
-{% if t.notes %}<p class="note"><b>Your facts:</b> {{ t.notes }}</p>{% endif %}
+<div class="page-head">
+  <div style="min-width:0">
+    <div class="crumbs"><a href="/topics">Topics</a>{{ icon('right', 'sm') }}<span>{{ t.code or ('Launch plan' if t.campaign else 'Your topic') }}</span></div>
+    <h1>{{ t.title }}</h1>
+    <div class="row" style="margin-top:8px">
+      <span class="tag">{{ t.pillar }}</span>
+      {% if product %}<span class="tag">{{ product.name }} · ₹{{ product.price_inr }} · {{ product.pack_size }}</span>{% endif %}
+      {% if t.suggested_at %}<span class="tag">{{ icon('clock', 'sm') }}&nbsp;Suggested {{ t.suggested_at|fmt }}</span>{% endif %}
+    </div>
+  </div>
+</div>
 
-<section class="card">
-  <h2>Generate drafts</h2>
-  <form method="post" action="/api/topics/{{ t.id }}/generate" class="stack" data-busy="Writing drafts… this can take up to a minute.">
-    <fieldset class="channels">
-      <legend>Channels</legend>
-      {% for c in API_CHANNELS %}
-      <label class="check"><input type="checkbox" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels }}> {{ CHANNEL_LABELS[c] }} <small class="muted">publishes automatically</small></label>
-      {% endfor %}
-      {% for c in MANUAL_CHANNELS %}
-      <label class="check"><input type="checkbox" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels }}> {{ CHANNEL_LABELS[c] }} <small class="muted">drafted here, you post it</small></label>
-      {% endfor %}
-    </fieldset>
-    <button class="primary">Generate</button>
+{% if t.notes %}
+<div class="banner info">{{ icon('shield') }}<div><b>Facts you provided.</b> Drafts may use only these and the product list: {{ t.notes }}</div></div>
+{% endif %}
+
+<section class="card mb">
+  <form method="post" action="/api/topics/{{ t.id }}/generate" data-busy="Writing drafts…">
+    <div class="card-head"><div><h2>Generate drafts</h2><p>Each channel gets its own format. Telegram and email publish automatically; LinkedIn and Instagram are drafted for you to post.</p></div></div>
+    <div class="card-body">
+      <div class="chips">
+        {% for c in API_CHANNELS + MANUAL_CHANNELS %}
+        <span class="chip-toggle"><input type="checkbox" id="gen-{{ c }}" name="channels" value="{{ c }}" {{ 'checked' if c in default_channels }}>
+          <label for="gen-{{ c }}">{{ icon(c, 'sm') }} {{ CHANNEL_LABELS[c] }} <small>{{ 'auto' if c in API_CHANNELS else 'manual' }}</small></label></span>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="card-foot row" style="justify-content:space-between">
+      <span class="small muted">Takes about 10 seconds per channel. Your topic is saved even if a draft fails.</span>
+      <button class="btn btn-primary">{{ icon('sparkles') }} Generate</button>
+    </div>
   </form>
 </section>
 
+<div class="stack">
 {% for c in cards %}
 {% set p, rev, d = c.post, c.rev, c.d %}
-<section class="card post" id="post-{{ p.id }}">
-  <div class="bar">
-    <h2>{{ chan(p.channel) }} {{ status(d.status if d and d.status != 'cancelled' else p.status) }}</h2>
-    {% if p.approved_by %}<span class="small muted">Approved by {{ p.approved_by }}{% if p.approved_at %} · {{ p.approved_at|fmt }}{% endif %}</span>{% endif %}
-  </div>
+{% set state = d.status if d and d.status != 'cancelled' else p.status %}
+<article class="card post" id="post-{{ p.id }}">
+  <header class="post-head">
+    {{ chmark(p.channel) }}
+    <div class="grow">
+      <h2>{{ CHANNEL_LABELS[p.channel] }}</h2>
+      <div class="meta">
+        {% if rev %}Version {{ rev.number }} · {{ 'AI draft' if rev.source == 'ai' else 'Edited by you' }} · {{ c.check.word_count }} words{% endif %}
+        {% if p.approved_by %} · Approved by {{ p.approved_by }}{% if p.approved_at %} {{ p.approved_at|fmt('%d %b, %I:%M %p') }}{% endif %}{% endif %}
+      </div>
+    </div>
+    {{ status(state) }}
+  </header>
 
-  {% if p.generation_error %}<div class="flash error">Draft failed: {{ p.generation_error }} Your topic is saved; press Generate again.</div>{% endif %}
-
-  {% if d and d.error_message and d.status in ['failed','blocked','needs_review','missed','retry_wait','due_manual','cancelled'] %}
-  <div class="flash {{ 'error' if d.status in ['failed','blocked'] else 'warnf' }}">
-    <b>{{ STATUS_LABELS.get(d.status) }}:</b> {{ d.error_message }}
-  </div>
+  {% if p.generation_error %}
+  <div class="card-body" style="padding-bottom:0"><div class="banner error" style="margin:0">{{ icon('alert') }}<div><b>Draft failed.</b> {{ p.generation_error }} Your topic is saved; press Generate again.</div></div></div>
   {% endif %}
 
   {% if d and d.status == 'published' %}
-  <div class="flash ok">
-    Published {{ d.published_at|fmt }}.
-    {% if d.provider_url %}<a href="{{ d.provider_url }}" target="_blank" rel="noopener">View the post</a>{% endif %}
-    {% if d.provider_message_id %}<span class="small muted">ID {{ d.provider_message_id }}</span>{% endif %}
-    {% if c.perf %}<div class="small">
-      {% if c.perf.clicks is not none %}Clicks: <b>{{ c.perf.clicks }}</b>{% endif %}
-      {% if c.perf.reactions is not none %} · Reactions: <b>{{ c.perf.reactions }}</b>{% endif %}
-      {% if c.perf.email %} · Delivered {{ c.perf.email.delivered }} · Opened {{ c.perf.email.opened }} · Clicked {{ c.perf.email.clicked }}{% endif %}
-    </div>{% endif %}
+  <div class="card-body" style="padding-bottom:0">
+    <div class="banner ok" style="margin:0">{{ icon('check-circle') }}
+      <div><b>Published {{ d.published_at|fmt }}.</b>
+        {% if d.provider_url %}<a href="{{ d.provider_url }}" target="_blank" rel="noopener">View post</a>{% endif %}
+        {% if d.provider_message_id %}<span class="small" style="opacity:.75"> · ID {{ d.provider_message_id }}</span>{% endif %}
+        {% if c.perf %}<div class="small" style="margin-top:4px">
+          {% if c.perf.clicks is not none %}{{ c.perf.clicks }} clicks{% endif %}
+          {% if c.perf.reactions is not none %} · {{ c.perf.reactions }} reactions{% endif %}
+          {% if c.perf.email %} · {{ c.perf.email.delivered }} delivered · {{ c.perf.email.opened }} opened · {{ c.perf.email.clicked }} clicked{% endif %}
+        </div>{% endif %}
+      </div>
+    </div>
+  </div>
+  {% elif d and d.error_message and d.status in ['failed','blocked','needs_review','missed','retry_wait','due_manual','cancelled'] %}
+  <div class="card-body" style="padding-bottom:0">
+    <div class="banner {{ 'error' if d.status in ['failed','blocked'] else ('info' if d.status in ['due_manual','cancelled'] else 'warn') }}" style="margin:0">
+      {{ icon('alert' if d.status in ['failed','blocked','needs_review','missed'] else 'clock') }}
+      <div><b>{{ STATUS_LABELS.get(d.status) }}.</b> {{ d.error_message }}</div>
+    </div>
   </div>
   {% endif %}
 
   {% if rev %}
-  <div class="grid2">
-    <form method="post" action="/api/posts/{{ p.id }}/revisions" class="stack">
-      {% if p.channel == 'email' %}
-      <label>Subject <span class="small muted">(under 50 characters)</span>
-        <input name="subject" value="{{ rev.subject }}" maxlength="120" data-count="50"></label>
-      {% endif %}
-      <label>Text <span class="small muted">v{{ rev.number }} · {{ 'AI draft' if rev.source == 'ai' else 'your edit' }} · {{ c.check.word_count }} words</span>
-        <textarea name="body" rows="{{ 14 if p.channel in ['email','linkedin'] else 8 }}">{{ rev.body }}</textarea></label>
-      {% if p.channel == 'instagram' %}
-      <label>Visual idea for the designer <textarea name="visual_idea" rows="2">{{ rev.visual_idea }}</textarea></label>
-      {% endif %}
-      <details {{ 'open' if rev.uses_customer_content }}>
-        <summary class="small">Uses a customer's name, photo or review?</summary>
-        <label class="check"><input type="checkbox" name="uses_customer_content" value="1" {{ 'checked' if rev.uses_customer_content }}> Yes, this post uses customer content</label>
-        <label>Written permission reference <input name="permission_ref" value="{{ rev.permission_ref }}" placeholder="e.g. email from customer, 12 Dec"></label>
-      </details>
-      <p class="small muted">Write <code>{{ '{{link}}' }}</code> where the tracked shop link should go.</p>
-      <button class="btn">Save edit</button>
-    </form>
+  <div class="post-body">
+    <section>
+      <div class="section-label">Draft <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:500">Use <code>{{ '{{link}}' }}</code> for the tracked shop link</span></div>
+      <form method="post" action="/api/posts/{{ p.id }}/revisions" class="stack-sm">
+        {% if p.channel == 'email' %}
+        <label class="field"><span>Subject line</span>
+          <input class="input" name="subject" value="{{ rev.subject }}" maxlength="120" data-count="50"></label>
+        {% endif %}
+        <label class="field"><span class="sr">Post text</span>
+          <textarea class="textarea" name="body" rows="{{ 13 if p.channel in ['email','linkedin'] else 7 }}">{{ rev.body }}</textarea></label>
+        {% if p.channel == 'instagram' %}
+        <label class="field"><span>Visual brief for the designer</span>
+          <textarea class="textarea" name="visual_idea" rows="2" style="min-height:60px">{{ rev.visual_idea }}</textarea></label>
+        {% endif %}
+        <details class="inline" {{ 'open' if rev.uses_customer_content }}>
+          <summary>Uses a customer's name, photo or review?</summary>
+          <div class="stack-sm" style="margin-top:8px">
+            <label class="check"><input type="checkbox" name="uses_customer_content" value="1" {{ 'checked' if rev.uses_customer_content }}> Yes, this post uses customer content</label>
+            <label class="field"><span>Written permission reference</span><input class="input" name="permission_ref" value="{{ rev.permission_ref }}" placeholder="e.g. Email from the customer, 12 Dec"></label>
+          </div>
+        </details>
+        <div><button class="btn btn-sm">{{ icon('pencil', 'sm') }} Save as new version</button></div>
+      </form>
+    </section>
 
-    <div class="stack">
+    <section class="stack">
       <div>
-        <h3>Brand check</h3>
-        {% if not c.check.issues %}<p class="ok-text">All clear: no rule problems found.</p>{% endif %}
-        <ul class="issues">
+        <div class="section-label">Brand check</div>
+        <ul class="checks">
           {% for i in c.check.issues %}
-          <li class="{{ i.severity }}"><b>{{ 'Blocks publishing' if i.severity == 'block' else 'Check' }}:</b> {{ i.message }}
-            {% if i.excerpt %}<div class="small muted">“{{ i.excerpt }}”</div>{% endif %}</li>
+          <li class="{{ i.severity }}">{{ icon('x' if i.severity == 'block' else 'alert', 'sm') }}
+            <div><b>{{ 'Blocks publishing' if i.severity == 'block' else 'Review' }}:</b> {{ i.message }}{% if i.excerpt %}<q>{{ i.excerpt }}</q>{% endif %}</div></li>
+          {% else %}
+          <li class="pass">{{ icon('check', 'sm') }}<div>Passes every brand rule and format check.</div></li>
           {% endfor %}
         </ul>
-        {% if rev.ai_notes %}<p class="small muted">AI note: {{ rev.ai_notes }} (risk: {{ rev.ai_risk }})</p>{% endif %}
+        {% if rev.ai_notes %}<p class="small muted" style="margin-top:8px">AI note ({{ rev.ai_risk }} risk): {{ rev.ai_notes }}</p>{% endif %}
       </div>
       <div>
-        <h3>Preview (exactly what will be sent)</h3>
-        {% if p.channel == 'email' %}<p class="small"><b>Subject:</b> {{ rev.subject }}</p>{% endif %}
-        <pre class="preview">{{ c.rendered }}</pre>
-        {% if p.channel == 'instagram' and rev.visual_idea %}<p class="small"><b>Visual:</b> {{ rev.visual_idea }}</p>{% endif %}
+        <div class="section-label">Preview <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:500">exactly what will be sent</span></div>
+        {% if p.channel == 'email' %}<div class="preview-subject">Subject: <b>{{ rev.subject }}</b></div>{% endif %}
+        <div class="preview">{{ c.rendered }}</div>
+        {% if p.channel == 'instagram' and rev.visual_idea %}<p class="small muted" style="margin-top:8px"><b>Visual:</b> {{ rev.visual_idea }}</p>{% endif %}
       </div>
-
-      {% if not d or d.status in ['cancelled','failed','blocked','missed'] or p.approved_revision_id != rev.id %}
-        {% if p.approved_revision_id != rev.id %}
-        <form method="post" action="/api/posts/{{ p.id }}/approve">
-          <input type="hidden" name="revision_id" value="{{ rev.id }}">
-          <button class="primary" {{ 'disabled' if c.check.blocked }}>Approve this version</button>
-          {% if c.check.blocked %}<span class="small error-text">Fix the blocking issues first.</span>{% endif %}
-        </form>
-        {% endif %}
-      {% endif %}
-
-      {% if p.approved_revision_id == rev.id and (not d or d.status in ['cancelled','failed','blocked','missed']) %}
-      <form method="post" action="/api/posts/{{ p.id }}/schedule" class="stack sched">
-        <label>{{ 'Post on' if p.channel in MANUAL_CHANNELS else 'Send at' }} ({{ tz_name }})
-          <input type="datetime-local" name="at" value="{{ suggested or in10 }}" required></label>
-        {% if cap_prompt and p.channel == 'telegram' %}
-        <label class="check"><input type="checkbox" name="override_cap" value="1"> Schedule anyway (second Telegram post this week)</label>
-        {% endif %}
-        <div class="row">
-          <button class="primary">Schedule</button>
-          {% if p.channel in API_CHANNELS %}<button class="btn" name="now" value="1" formnovalidate>Send now</button>{% endif %}
-        </div>
-        <p class="small muted">Once scheduled, it goes out from the server. You can close the browser.</p>
-      </form>
-      {% endif %}
-
-      {% if d and d.status in ['scheduled','retry_wait','needs_review','due_manual','missed','failed','blocked'] %}
-      <div class="row">
-        {% if d.status in ['scheduled','retry_wait'] %}<span class="small">Due {{ d.scheduled_at|fmt }}</span>{% endif %}
-        {% if d.status in ['failed','needs_review','missed'] %}
-        <form method="post" action="/api/deliveries/{{ d.id }}/retry"><button class="primary">Retry</button></form>
-        {% endif %}
-        {% if d.status == 'needs_review' %}
-        <form method="post" action="/api/deliveries/{{ d.id }}/mark-live" class="row">
-          <input name="url" placeholder="Post link (optional)"><button class="btn">It is live</button></form>
-        {% endif %}
-        {% if d.status in ['due_manual','scheduled'] and p.channel in MANUAL_CHANNELS %}
-        <form method="post" action="/api/deliveries/{{ d.id }}/mark-posted" class="row">
-          <input name="url" placeholder="Link to your post (optional)"><button class="primary">I posted it</button></form>
-        {% endif %}
-        <form method="post" action="/api/posts/{{ p.id }}/cancel"><button class="btn danger">Cancel</button></form>
-      </div>
-      {% endif %}
-
-      {% if c.auto and p.channel in ['telegram','discord'] and p.status == 'draft' %}
-      <p class="small muted">Autopilot: {{ 'eligible' if c.auto[0] else 'not eligible (' ~ c.auto[1]|join(', ') ~ ')' }}</p>
-      {% endif %}
-    </div>
+    </section>
   </div>
 
+  {# ---- Actions ---- #}
+  {% set open_delivery = d and d.status in ['scheduled','retry_wait','needs_review','due_manual','missed','failed','blocked'] %}
+  {% set can_schedule = p.approved_revision_id == rev.id and (not d or d.status in ['cancelled','blocked']) %}
+  {% set show_approve = p.approved_revision_id != rev.id and not (d and d.status in ['publishing','published']) %}
+  {% if show_approve or can_schedule or open_delivery or (d and d.status == 'publishing') %}
+  <footer class="post-foot">
+    {% if show_approve %}
+      <form method="post" action="/api/posts/{{ p.id }}/approve" class="row">
+        <input type="hidden" name="revision_id" value="{{ rev.id }}">
+        <button class="btn btn-primary" {{ 'disabled' if c.check.blocked }}>{{ icon('check') }} Approve version {{ rev.number }}</button>
+        {% if c.check.blocked %}<span class="small" style="color:var(--red)">Fix the blocking issues first.</span>
+        {% elif c.auto and p.channel in ['telegram','discord'] %}<span class="small muted">Autopilot: {{ 'eligible' if c.auto[0] else 'not eligible (' ~ c.auto[1]|join(', ') ~ ')' }}</span>{% endif %}
+      </form>
+    {% endif %}
+
+    {% if can_schedule %}
+      <form method="post" action="/api/posts/{{ p.id }}/schedule" class="row" style="align-items:flex-end;flex:1">
+        <label class="field"><span>{{ 'Post on' if p.channel in MANUAL_CHANNELS else 'Send at' }} · {{ tz_name }}</span>
+          <input class="input" type="datetime-local" name="at" value="{{ suggested or in10 }}" required></label>
+        {% if cap_prompt and p.channel == 'telegram' %}
+        <label class="check" style="height:34px"><input type="checkbox" name="override_cap" value="1"> Second Telegram post this week</label>
+        {% endif %}
+        <button class="btn btn-primary">{{ icon('clock') }} Schedule</button>
+        {% if p.channel in API_CHANNELS %}<button class="btn" name="now" value="1" formnovalidate>{{ icon('send') }} Send now</button>{% endif %}
+        <span class="spacer"></span>
+        <span class="small muted">Sends from the server, even with your browser closed.</span>
+      </form>
+    {% endif %}
+
+    {% if open_delivery %}
+      {% if d.status in ['scheduled','retry_wait'] %}<span class="row small" style="color:var(--blue)">{{ icon('clock', 'sm') }} Due {{ d.scheduled_at|fmt }}</span>{% endif %}
+      <span class="spacer"></span>
+      {% if d.status in ['failed','needs_review','missed'] %}
+      <form method="post" action="/api/deliveries/{{ d.id }}/retry"><button class="btn btn-primary">{{ icon('refresh') }} Retry</button></form>
+      {% endif %}
+      {% if d.status == 'needs_review' %}
+      <form method="post" action="/api/deliveries/{{ d.id }}/mark-live" class="row"><input class="input" name="url" placeholder="Post link (optional)" style="width:200px"><button class="btn">It's live</button></form>
+      {% endif %}
+      {% if d.status in ['due_manual','scheduled'] and p.channel in MANUAL_CHANNELS %}
+      <form method="post" action="/api/deliveries/{{ d.id }}/mark-posted" class="row"><input class="input" name="url" placeholder="Link to your post (optional)" style="width:220px"><button class="btn btn-primary">{{ icon('check') }} I posted it</button></form>
+      {% endif %}
+      <form method="post" action="/api/posts/{{ p.id }}/cancel"><button class="btn btn-danger">Cancel send</button></form>
+    {% endif %}
+
+    {% if d and d.status == 'publishing' %}<span class="row small" style="color:var(--blue)">{{ icon('send', 'sm') }} Publishing now…</span>{% endif %}
+  </footer>
+  {% endif %}
+
   {% if c.attempts %}
-  <details class="small">
+  <details class="more">
     <summary>Send attempts ({{ c.attempts|length }})</summary>
-    <table class="tbl">
+    <div class="table-wrap"><table class="table">
       <thead><tr><th>#</th><th>Started</th><th>Outcome</th><th>HTTP</th><th>Detail</th></tr></thead>
-      <tbody>{% for a in c.attempts %}<tr><td>{{ a.number }}</td><td>{{ a.started_at|fmt('%d %b %I:%M:%S %p') }}</td><td>{{ a.outcome }}</td><td>{{ a.http_status or '' }}</td><td>{{ a.detail }}</td></tr>{% endfor %}</tbody>
-    </table>
+      <tbody>{% for a in c.attempts %}<tr><td>{{ a.number }}</td><td class="nowrap num">{{ a.started_at|fmt('%d %b %I:%M:%S %p') }}</td><td>{{ a.outcome }}</td><td>{{ a.http_status or '' }}</td><td class="wrap">{{ a.detail }}</td></tr>{% endfor %}</tbody>
+    </table></div>
   </details>
   {% endif %}
-  <details class="small">
-    <summary>Versions ({{ p.revisions|length }})</summary>
-    <ol>{% for r in p.revisions|reverse %}<li>v{{ r.number }} · {{ r.source }} · {{ r.created_at|fmt }}{% if r.id == p.approved_revision_id %} · <b>approved</b>{% endif %}</li>{% endfor %}</ol>
+  <details class="more">
+    <summary>Version history ({{ p.revisions|length }})</summary>
+    <ul class="list">{% for r in p.revisions|reverse %}<li><span class="grow"><span class="title">Version {{ r.number }}</span><span class="meta">{{ 'AI draft' if r.source == 'ai' else 'Edited by you' }} · {{ r.created_at|fmt }}</span></span>{% if r.id == p.approved_revision_id %}<span class="badge st-approved">Approved</span>{% endif %}</li>{% endfor %}</ul>
   </details>
   {% endif %}
-</section>
+</article>
 {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
 <script>
-document.querySelectorAll('form[data-busy]').forEach(f => f.addEventListener('submit', () => {
-  const b = f.querySelector('button'); b.disabled = true; b.textContent = f.dataset.busy;
-}));
 document.querySelectorAll('input[data-count]').forEach(i => {
-  const max = +i.dataset.count, tip = document.createElement('small');
-  const upd = () => { tip.textContent = ` ${i.value.length} / under ${max}`; tip.className = i.value.length >= max ? 'error-text' : 'muted'; };
+  const max = +i.dataset.count, tip = document.createElement('span');
+  tip.className = 'hint';
+  const upd = () => { tip.textContent = `${i.value.length} / under ${max} characters`; tip.style.color = i.value.length >= max ? 'var(--red)' : ''; };
   i.after(tip); i.addEventListener('input', upd); upd();
 });
 </script>

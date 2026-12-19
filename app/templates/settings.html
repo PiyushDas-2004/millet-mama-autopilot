@@ -1,68 +1,94 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, chan, empty %}
+{% block title %}Settings{% endblock %}
 {% block content %}
-<h1>Settings</h1>
+<div class="page-head">
+  <div><h1>Settings</h1><p class="sub">Channels, automation and the newsletter test list.</p></div>
+</div>
 
-<section class="card">
-  <div class="bar">
-    <h2>Channels</h2>
-    <form method="post" action="/api/settings/check-connections"><button class="btn">Check connections</button></form>
-  </div>
-  <div class="tblwrap">
-  <table class="tbl">
-    <thead><tr><th>Channel</th><th>Configured</th><th>Status</th><th>Detail</th></tr></thead>
-    <tbody>
-    {% for c in API_CHANNELS %}
-      {% set st = states[c] %}
-      <tr>
-        <td>{{ CHANNEL_LABELS[c] }}</td>
-        <td>{{ 'Yes' if configured[c] else 'No' }}</td>
-        <td><span class="badge {{ 'st-published' if st and st.status == 'ok' else ('st-failed' if st and st.status in ['auth_failed','permission_failed'] else '') }}">{{ st.status if st else 'unknown' }}</span></td>
-        <td class="small">{{ st.detail if st else '' }}{% if st and st.checked_at %} <span class="muted">({{ st.checked_at|fmt }})</span>{% endif %}</td>
-      </tr>
-    {% endfor %}
-    {% for c in MANUAL_CHANNELS %}
-      <tr><td>{{ CHANNEL_LABELS[c] }}</td><td>Drafts only</td><td><span class="badge">manual</span></td>
-        <td class="small">Posting by API needs platform approval we don't have yet. Drafts, schedule and reminders work here; you post it.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  <p class="small muted">Tokens live in the server's environment variables, never in this page. To reconnect a channel after a token is revoked, update the variable on the host, then press Check connections and Retry on the failed post.</p>
-  <form method="post" action="/api/settings/telegram-webhook"><button class="btn">Register Telegram webhook (reaction counts)</button></form>
-</section>
+<div class="settings-sec">
+  <div><h2>Channels</h2><p class="desc">Tokens live in the server's environment, never on this page. After rotating a revoked token on the host, press Check connections, then Retry on the failed post.</p></div>
+  <section class="card">
+    <div class="card-head"><h2>Connections</h2>
+      <form method="post" action="/api/settings/check-connections"><button class="btn btn-sm">{{ icon('refresh', 'sm') }} Check connections</button></form></div>
+    <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Channel</th><th>Status</th><th class="hide-sm">Detail</th></tr></thead>
+      <tbody>
+      {% for c in API_CHANNELS %}
+        {% set st = states[c] %}
+        {% set s = st.status if st else 'unknown' %}
+        <tr>
+          <td>{{ chan(c) }}</td>
+          <td>{% if not configured[c] %}<span class="badge">Not set up</span>
+              {% elif s == 'ok' %}<span class="badge st-published">Connected</span>
+              {% elif s in ['auth_failed', 'permission_failed'] %}<span class="badge st-failed">Reconnect</span>
+              {% else %}<span class="badge">Not checked</span>{% endif %}</td>
+          <td class="hide-sm text small muted">{{ st.detail if st and st.detail else ('Set the environment variables on the host.' if not configured[c] else '') }}{% if st and st.checked_at %} · {{ st.checked_at|fmt('%d %b, %I:%M %p') }}{% endif %}</td>
+        </tr>
+      {% endfor %}
+      {% for c in MANUAL_CHANNELS %}
+        <tr><td>{{ chan(c) }}</td><td><span class="badge plain">Drafts only</span></td>
+          <td class="hide-sm text small muted">API posting needs platform approval. Drafts, scheduling and reminders work here; you post it.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="card-foot row" style="justify-content:space-between">
+      <span class="small muted">Reaction counts on Telegram need the webhook.</span>
+      <form method="post" action="/api/settings/telegram-webhook"><button class="btn btn-sm">Register Telegram webhook</button></form>
+    </div>
+  </section>
+</div>
 
-<section class="card">
-  <h2>Autopilot</h2>
-  <p>When on, a fresh AI draft is approved and scheduled on its own only if it is everyday content (Millet 101, Snack moments or Behind the scenes), has no prices, offers, numbers, placeholders or customer content, passes every brand check with no warnings, and the AI rated it low risk. It goes to the next free slot (Discord 10:00, Telegram Thursday 18:00). Everything else waits for you. Newsletters, LinkedIn and Instagram are never automatic.</p>
-  <form method="post" action="/api/settings/autopilot" class="row">
-    <input type="hidden" name="enabled" value="{{ '0' if autopilot else '1' }}">
-    <span>Autopilot is <b>{{ 'on' if autopilot else 'off' }}</b>.</span>
-    <button class="btn">{{ 'Turn off' if autopilot else 'Turn on' }}</button>
-  </form>
-</section>
+<div class="settings-sec">
+  <div><h2>Autopilot</h2><p class="desc">Lets everyday, low-risk posts go out without a click. Off by default.</p></div>
+  <section class="card">
+    <div class="switch-row">
+      <div><b>Autopilot is {{ 'on' if autopilot else 'off' }}</b>
+        <p class="small muted" style="margin-top:2px">{{ 'Eligible drafts are approved and scheduled automatically.' if autopilot else 'Every post waits for your approval.' }}</p></div>
+      <form method="post" action="/api/settings/autopilot">
+        <input type="hidden" name="enabled" value="{{ '0' if autopilot else '1' }}">
+        <button class="btn {{ '' if autopilot else 'btn-primary' }}">{{ 'Turn off' if autopilot else 'Turn on' }}</button>
+      </form>
+    </div>
+    <div class="card-foot small muted">A draft qualifies only if it is a Millet 101, Snack moments or Behind the scenes post; has no prices, offers, numbers, placeholders or customer content; passes every brand check with no warnings; and the AI rated it low risk. It goes to the next free slot (Discord 10:00, Telegram Thursday 18:00). Newsletters, LinkedIn and Instagram are never automatic.</div>
+  </section>
+</div>
 
-<section class="card">
-  <h2>Newsletter test list</h2>
-  <form method="post" action="/api/subscribers" class="row">
-    <input type="email" name="email" required placeholder="name@example.com">
-    <input name="name" placeholder="Name (optional)">
-    <button class="btn">Add</button>
-  </form>
-  <ul class="list">
-    {% for s in subscribers %}
-    <li>{{ s.email }} {% if s.name %}<span class="muted">({{ s.name }})</span>{% endif %} <span class="badge {{ 'st-published' if s.status == 'subscribed' else '' }}">{{ s.status }}</span>
-      {% if s.status == 'subscribed' %}<form class="inline" method="post" action="/api/subscribers/{{ s.id }}/remove"><button class="link">Remove</button></form>{% endif %}</li>
-    {% else %}<li class="muted">No subscribers yet. Add a test inbox to receive the newsletter.</li>{% endfor %}
-  </ul>
-</section>
+<div class="settings-sec">
+  <div><h2>Newsletter test list</h2><p class="desc">Who receives the newsletter. Add a test inbox to see a real send. New domains often land in spam at first.</p></div>
+  <section class="card">
+    <form method="post" action="/api/subscribers" class="toolbar">
+      <div class="left" style="flex:1">
+        <input class="input" type="email" name="email" required placeholder="name@example.com" style="flex:1;min-width:180px" aria-label="Email">
+        <input class="input" name="name" placeholder="Name (optional)" style="width:160px" aria-label="Name">
+      </div>
+      <button class="btn btn-primary">{{ icon('plus', 'sm') }} Add</button>
+    </form>
+    {% set subs = subscribers | selectattr('status', 'equalto', 'subscribed') | list %}
+    {% if subscribers %}
+    <ul class="list">
+      {% for s in subscribers %}
+      <li class="{{ 'dim' if s.status != 'subscribed' }}"><span class="avatar" style="width:26px;height:26px;font-size:11px">{{ s.email[0]|upper }}</span>
+        <span class="grow"><span class="title">{{ s.email }}</span><span class="meta">{{ s.name or 'No name' }}</span></span>
+        {% if s.status == 'subscribed' %}<form class="inline" method="post" action="/api/subscribers/{{ s.id }}/remove"><button class="btn btn-sm btn-ghost">Remove</button></form>
+        {% else %}<span class="badge">Unsubscribed</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% else %}{{ empty('users', 'No subscribers yet.') }}{% endif %}
+  </section>
+</div>
 
-<section class="card">
-  <h2>System</h2>
-  <ul class="list small">
-    <li>Draft writer: {{ llm }}</li>
-    <li>Scheduler: an external cron calls <code>/internal/tick</code> every minute; posts go out within about a minute of their time. More than 30 minutes late, they are held instead.</li>
-    <li>Telegram webhook URL: <code>{{ webhook_url }}</code></li>
-  </ul>
-  <p><a href="/logout">Sign out</a></p>
-</section>
+<div class="settings-sec">
+  <div><h2>System</h2><p class="desc">How publishing runs when nobody is online.</p></div>
+  <section class="card card-body">
+    <dl class="kv">
+      <dt>Draft writer</dt><dd>{{ llm }}</dd>
+      <dt>Scheduler</dt><dd>An external cron calls <code>/internal/tick</code> every minute. Posts go out within about a minute; anything over 30 minutes late is held, not fired.</dd>
+      <dt>Telegram webhook</dt><dd><code>{{ webhook_url }}</code></dd>
+      <dt>Timezone</dt><dd>{{ tz_name }} (stored in UTC)</dd>
+    </dl>
+  </section>
+</div>
 {% endblock %}

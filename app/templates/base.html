@@ -1,36 +1,70 @@
-<!doctype html>
+{% from "_macros.html" import icon %}<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Millet Mama · Marketing{% endblock %}</title>
-<link rel="stylesheet" href="/static/app.css">
+<title>{% block title %}Millet Mama{% endblock %} · Marketing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=5">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1917'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' fill='white' text-anchor='middle'%3EM%3C/text%3E%3Ccircle cx='26' cy='26' r='4' fill='%23b45309'/%3E%3C/svg%3E">
 </head>
 <body>
-<header class="top">
-  <a class="brand" href="/"><span class="dot"></span>Millet Mama <small>marketing</small></a>
-  <nav>
-    {% set p = request.url.path %}
-    <a href="/" class="{{ 'on' if p == '/' }}">Today</a>
-    <a href="/calendar" class="{{ 'on' if p.startswith('/calendar') }}">Calendar</a>
-    <a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">Topics</a>
-    <a href="/activity" class="{{ 'on' if p.startswith('/activity') }}">Activity</a>
-    <a href="/performance" class="{{ 'on' if p.startswith('/performance') }}">Performance</a>
-    <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">Settings</a>
-  </nav>
-</header>
-<main>
-  {% for f in flashes %}<div class="flash {{ f.kind }}" role="status">{{ f.msg }}</div>{% endfor %}
-  {% set errs = open_alerts | selectattr('level', 'in', ['error', 'warning']) | list %}
-  {% if errs and request.url.path != '/activity' %}
-  <div class="alertbar" role="alert">
-    <strong>{{ errs|length }} thing{{ 's' if errs|length != 1 }} need{{ 's' if errs|length == 1 }} you.</strong>
-    {{ errs[0].message }}
-    <a href="/activity">See all</a>
+<input type="checkbox" id="nav-toggle" class="sr" aria-hidden="true">
+<div class="shell">
+  {% set p = request.url.path %}
+  {% set alert_items = open_alerts | selectattr('level', 'in', ['error', 'warning']) | list %}
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="logo" href="/"><span class="logo-mark">M</span><span>Millet Mama<small>Marketing</small></span></a>
+    <nav class="nav">
+      <a href="/" class="{{ 'on' if p == '/' }}">{{ icon('home') }} Overview</a>
+      <a href="/calendar" class="{{ 'on' if p.startswith('/calendar') }}">{{ icon('calendar') }} Calendar</a>
+      <a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">{{ icon('topics') }} Topics</a>
+      <div class="nav-label">Results</div>
+      <a href="/activity" class="{{ 'on' if p.startswith('/activity') }}">{{ icon('activity') }} Activity
+        {% if alert_items %}<span class="count">{{ alert_items|length }}</span>{% endif %}</a>
+      <a href="/performance" class="{{ 'on' if p.startswith('/performance') }}">{{ icon('chart') }} Performance</a>
+      <div class="nav-label">Workspace</div>
+      <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('settings') }} Settings</a>
+    </nav>
+    <div class="sidebar-foot">
+      <span class="avatar">P</span>
+      <span class="who"><b>Priya</b><span>{{ tz_name }}</span></span>
+      <a class="icon-btn" href="/logout" title="Sign out" aria-label="Sign out">{{ icon('logout') }}</a>
+    </div>
+  </aside>
+  <label for="nav-toggle" class="scrim" aria-hidden="true"></label>
+
+  <div class="main">
+    <header class="mobilebar">
+      <label for="nav-toggle" class="icon-btn" aria-label="Open menu">{{ icon('menu', 'lg') }}</label>
+      <a class="logo" href="/"><span class="logo-mark">M</span><span>Millet Mama</span></a>
+    </header>
+    <main class="page">
+      {% if alert_items and p not in ['/activity', '/'] %}
+      <div class="banner error" role="alert">{{ icon('alert') }}
+        <div><b>{{ alert_items|length }} item{{ 's' if alert_items|length != 1 }} need{{ 's' if alert_items|length == 1 }} attention.</b> {{ alert_items[0].message }} <a href="/activity">Review</a></div>
+      </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
   </div>
-  {% endif %}
-  {% block content %}{% endblock %}
-</main>
-<footer class="foot">Times shown in {{ tz_name }} · Fictional brand, test accounts only</footer>
+</div>
+
+{% if flashes %}
+<div class="toast-wrap" role="status">
+  {% for f in flashes %}<div class="banner toast {{ 'ok' if f.kind == 'ok' else 'error' }}">{{ icon('check-circle' if f.kind == 'ok' else 'alert') }}<div>{{ f.msg }}</div></div>{% endfor %}
+</div>
+<script>setTimeout(() => document.querySelectorAll('.toast').forEach(t => t.remove()), 6000);</script>
+{% endif %}
+<script>
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.open).showModal()));
+document.querySelectorAll('form[data-busy]').forEach(f => f.addEventListener('submit', () => {
+  const b = f.querySelector('button[type=submit], button:not([type])'); if (b) { b.disabled = true; b.textContent = f.dataset.busy; }
+}));
+document.querySelectorAll('.nav a').forEach(a => a.addEventListener('click', () => { document.getElementById('nav-toggle').checked = false; }));
+</script>
+{% block scripts %}{% endblock %}
 </body>
 </html>

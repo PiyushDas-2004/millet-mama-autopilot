@@ -283,8 +283,20 @@ def home(request: Request, db: Session = Depends(get_db), user: str = Depends(re
                           .order_by(Delivery.scheduled_at).limit(8)).all()
     month_start = datetime(now.year, now.month, 1)
     suggestions = planning.suggest_topics(db, month_start, month_start + timedelta(days=32))
+    week_ago, week_ahead = now - timedelta(days=7), now + timedelta(days=7)
+    stats = {
+        "scheduled": db.scalar(select(func.count(Delivery.id)).where(
+            Delivery.status.in_(("scheduled", "retry_wait", "due_manual")), Delivery.scheduled_at <= week_ahead)) or 0,
+        "published": db.scalar(select(func.count(Delivery.id)).where(
+            Delivery.status == "published", Delivery.published_at >= week_ago)) or 0,
+        "attention": len(attention),
+        "clicks": db.scalar(select(func.count(LinkClick.id)).where(LinkClick.clicked_at >= week_ago)) or 0,
+        "drafts": db.scalar(select(func.count(Post.id)).where(Post.status == "draft", Post.current_revision_id.is_not(None))) or 0,
+    }
+    hour = to_local(now).hour
+    greeting = "Good morning" if hour < 12 else ("Good afternoon" if hour < 17 else "Good evening")
     return templates.TemplateResponse(request, "home.html", _ctx(
-        request, db, attention=attention, to_review=to_review, upcoming=upcoming,
+        request, db, attention=attention, to_review=to_review, upcoming=upcoming, stats=stats, greeting=greeting,
         goals=planning.goal_status(db, now), suggestions=suggestions,
         pillars=db.scalars(select(Pillar)).all(), products=db.scalars(select(Product)).all()))
 
@@ -325,7 +337,7 @@ def calendar_page(request: Request, view: str = "month", d: str = "", channel: s
     else:
         m_start, m_end = start, end
     return templates.TemplateResponse(request, "calendar.html", _ctx(
-        request, db, view=view, anchor=anchor, days=days, by_day=by_day, prev_d=prev_d, next_d=next_d,
+        request, db, pillars=db.scalars(select(Pillar)).all(), products=db.scalars(select(Product).order_by(Product.sku)).all(), view=view, anchor=anchor, days=days, by_day=by_day, prev_d=prev_d, next_d=next_d,
         today=local_today(), channel=channel, mix=planning.pillar_mix(db, m_start, m_end),
         title=anchor.strftime("%B %Y") if view == "month" else f"Week of {days[0]:%d %b %Y}"))
 

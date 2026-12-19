@@ -103,3 +103,20 @@ def test_telegram_webhook_secret_and_reactions(client, db):
     assert client.post("/webhooks/telegram/whsec", json=upd, headers=h).status_code == 200
     assert client.post("/webhooks/telegram/whsec", json=upd, headers=h).json().get("duplicate") is True
     assert db.query(MetricSnapshot).filter_by(delivery_id=d.id).one().value == 3
+
+
+def test_pages_render_with_failures_and_published(client, db, providers):
+    """Every page must render with a failed, a published and a manual-due delivery present."""
+    import httpx
+    providers.telegram_script = [httpx.Response(401, json={"ok": False, "description": "Unauthorized"})]
+    t = client.post("/api/topics", json={"title": "Render check topic", "pillar": "Snack moments"}, headers=API).json()["id"]
+    posts = client.post(f"/api/topics/{t}/generate", json={"channels": ["telegram", "discord", "linkedin"]}, headers=API).json()["posts"]
+    for p in posts:
+        client.post(f"/api/posts/{p['id']}/approve", json={"revision_id": p["current_revision"]["id"]}, headers=API)
+        client.post(f"/api/posts/{p['id']}/schedule", json={"now": "1"}, headers=API)
+    from app import dispatcher
+    dispatcher.tick(db)
+    client.post("/login", data={"password": "test-pass"})
+    for path in ["/", "/calendar", "/calendar?view=week", "/topics", f"/topics/{t}", "/activity", "/performance", "/settings"]:
+        r = client.get(path)
+        assert r.status_code == 200, (path, r.text[:300])

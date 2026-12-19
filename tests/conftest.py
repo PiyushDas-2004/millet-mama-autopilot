@@ -121,6 +121,13 @@ def db(tmp_path):
 
 
 SAFE_BODY = {
+    "linkedin": ("When I left my dietitian job, I thought the hard part would be the recipes. It wasn't. "
+                 "The hard part was learning that a snack is only useful if it is there at 4pm, in the drawer, "
+                 "when the meeting runs long. So we built Ragi Chips for that moment: baked, no maida, simple. "
+                 "I learned to watch what people actually reach for, not what they say they want. "
+                 "Every week our small team in Pune reads every message we get and changes one small thing. "
+                 "That habit has taught me more than any plan I wrote. What is one small habit that changed how you work?"),
+    "instagram": "4pm slump? Ragi Chips are baked, crunchy and tiffin-ready. Snack-time ka scene sorted. Tell us your desk snack below! #millet #desksnack #pune",
     "email": ("Hello from the Millet Mama kitchen. This fortnight we kept thinking about the 4pm desk slump, "
               "that moment when the brain wants something crunchy and the drawer is empty. Our fix is simple: "
               "keep a pack of Ragi Chips Classic Salted nearby. They are baked, made with ragi and no maida, "

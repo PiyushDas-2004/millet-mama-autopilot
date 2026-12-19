@@ -1,65 +1,56 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, chan, empty, topic_dialog %}
+{% block title %}Topics{% endblock %}
 {% block content %}
-<div class="bar">
-  <h1>Topics</h1>
-  <form method="post" action="/api/campaigns/launch"><button class="btn">Plan the Ragi Choco launch (15 Jan)</button></form>
+<div class="page-head">
+  <div><h1>Topics</h1><p class="sub">Ideas to post about. Thirty seed topics from the brand pack, plus your own.</p></div>
+  <div class="actions">
+    <form method="post" action="/api/campaigns/launch"><button class="btn">{{ icon('flag') }} Plan Ragi Choco launch</button></form>
+    <button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button>
+  </div>
 </div>
 
 {% if launch %}
-<section class="card">
-  <h2>Ragi Choco launch plan</h2>
+<section class="card mb">
+  <div class="card-head"><div><h2>Ragi Choco Cookies launch · 15 January</h2><p>Teaser, launch day and follow-up. Open each topic to draft it.</p></div></div>
   <ul class="list">
     {% for t in launch %}
-    <li><span class="small muted">{{ t.suggested_at|fmt }}</span> <span class="tag">{{ t.pillar }}</span> <a href="/topics/{{ t.id }}">{{ t.title }}</a>
-      {% if t.posts %}<span class="small muted">· {{ t.posts|length }} post(s)</span>{% endif %}</li>
+    <li><span class="tag num" style="min-width:110px">{{ t.suggested_at|fmt('%a %d %b') }}</span>
+      <span class="grow"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a><span class="meta">{{ t.pillar }}{% if t.posts %} · {{ t.posts|length }} draft(s){% endif %}</span></span>
+      <a class="btn btn-sm" href="/topics/{{ t.id }}">Open</a></li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
 
 <section class="card">
-  <h2>Add a topic</h2>
-  <form method="post" action="/api/topics" class="stack">
-    <label>Topic <input name="title" required minlength="4" maxlength="300" placeholder="What should this post be about?"></label>
-    <div class="row">
-      <label>Pillar
-        <select name="pillar" required>{% for p in pillars %}<option>{{ p.name }}</option>{% endfor %}</select>
-      </label>
-      <label>Product (optional)
-        <select name="product_sku"><option value="">None</option>{% for pr in products %}<option value="{{ pr.sku }}">{{ pr.name }}</option>{% endfor %}</select>
-      </label>
+  <form class="toolbar" method="get">
+    <div class="left">
+      <label class="search">{{ icon('search', 'sm') }}<input class="input" name="q" value="{{ q }}" placeholder="Search topics" aria-label="Search topics"></label>
+      <select class="select" name="pillar" onchange="this.form.submit()" aria-label="Pillar" style="width:190px">
+        <option value="">All pillars</option>
+        {% for p in pillars %}<option {{ 'selected' if p.name == pillar }}>{{ p.name }}</option>{% endfor %}
+      </select>
     </div>
-    <label>Facts only you know (optional)
-      <textarea name="notes" rows="2" placeholder="Offer terms, dates, what happened. Numbers and offers in posts must come from here or the product list."></textarea>
-    </label>
-    <button class="primary">Add topic</button>
+    <div class="right"><span class="small muted">{{ topics|length }} topic{{ 's' if topics|length != 1 }}</span></div>
   </form>
+  {% if topics %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Topic</th><th class="hide-sm">Pillar</th><th>Drafts</th><th class="hide-sm">Source</th></tr></thead>
+    <tbody>
+    {% for t in topics %}
+      <tr>
+        <td class="wrap"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a></td>
+        <td class="hide-sm"><span class="tag">{{ t.pillar }}</span></td>
+        <td><span class="row" style="gap:10px;flex-wrap:nowrap">{% for p in t.posts %}{{ chan(p.channel, False) }}{% else %}<span class="faint">—</span>{% endfor %}</span></td>
+        <td class="hide-sm muted small">{{ t.code if t.code else ('Launch plan' if t.campaign else 'Yours') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}{{ empty('search', 'No topics match this filter.') }}{% endif %}
 </section>
-
-<form class="filters" method="get">
-  <label>Pillar
-    <select name="pillar" onchange="this.form.submit()">
-      <option value="">All pillars</option>
-      {% for p in pillars %}<option {{ 'selected' if p.name == pillar }}>{{ p.name }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Search <input name="q" value="{{ q }}" placeholder="Search topics"></label>
-  <button class="btn">Filter</button>
-</form>
-
-<table class="tbl topics">
-  <thead><tr><th>Topic</th><th>Pillar</th><th>Posts</th></tr></thead>
-  <tbody>
-  {% for t in topics %}
-    <tr>
-      <td><a href="/topics/{{ t.id }}">{{ t.title }}</a>
-        {% if t.code %}<span class="small muted">{{ t.code }}</span>{% else %}<span class="tag">yours</span>{% endif %}</td>
-      <td>{{ t.pillar }}</td>
-      <td>{% for p in t.posts %}<span class="tag ch-{{ p.channel }}">{{ CHANNEL_LABELS[p.channel].split(' ')[0] }}</span>{% endfor %}</td>
-    </tr>
-  {% else %}
-    <tr><td colspan="3" class="muted">No topics match.</td></tr>
-  {% endfor %}
-  </tbody>
-</table>
+{{ topic_dialog(pillars, products) }}
 {% endblock %}
