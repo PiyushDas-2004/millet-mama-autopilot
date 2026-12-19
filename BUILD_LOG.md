@@ -57,7 +57,7 @@ Data model: `Topic → Post` (one per channel) `→ Revision` (every AI draft an
 | Database | **Neon Postgres (free)**; SQLite locally | Supabase | Supabase free projects pause after inactivity; reviewers may come back weeks later. |
 | Draft writer | **Gemini (free tier) in production, local Gemma via Ollama for development** | Claude API | Keeps the project free and saves the free quota for real use. |
 | Approval | **Approval binds to one exact revision.** Editing an approved or scheduled post creates a new revision, clears the approval and cancels the pending send. | Approve the post as a whole | Prevents approving one text and publishing another (ACCEPTANCE A05). |
-| Low-risk automation | **Autopilot (off by default)**: approves and schedules only fresh AI drafts in Millet 101 / Snack moments / Behind the scenes, with no numbers, prices, offers, placeholders or customer content, zero brand warnings, AI risk "low". Never for newsletters, LinkedIn or Instagram. | AI risk score alone; approved templates | Every condition is a rule a person can read and test. The publish-time brand check still runs. |
+| Low-risk automation | **Autopilot (off by default)**: approves and schedules only fresh AI drafts in Millet 101 / Snack moments (never stories or offers), with no numbers, prices, offers, placeholders or customer content, zero brand warnings, AI risk "low". Never for newsletters, LinkedIn or Instagram. | AI risk score alone; approved templates | Every condition is a rule a person can read and test. The publish-time brand check still runs. |
 | Timezone | Stored in UTC, shown and entered in Asia/Kolkata | Browser timezone | One unambiguous business timezone for a Pune company. |
 
 ## 4. Publishing, failures, retries and duplicates

@@ -8,10 +8,10 @@
 
 {% set total_clicks = rows | map(attribute='m') | map(attribute='clicks') | reject('none') | sum %}
 {% set total_reactions = rows | map(attribute='m') | map(attribute='reactions') | reject('none') | sum %}
-<div class="grid cols-3 mb">
-  <div class="card stat"><span class="ic green">{{ icon('check-circle') }}</span><div><div class="v">{{ rows|length }}</div><div class="k">Published posts</div></div></div>
-  <div class="card stat"><span class="ic gold">{{ icon('link') }}</span><div><div class="v">{{ total_clicks }}</div><div class="k">Link clicks</div></div></div>
-  <div class="card stat"><span class="ic blue">{{ icon('heart') }}</span><div><div class="v">{{ total_reactions }}</div><div class="k">Reactions</div></div></div>
+<div class="card metrics cols-3m mb">
+  <div class="metric"><span class="k">Published posts</span><span class="v num">{{ rows|length }}</span></div>
+  <div class="metric"><span class="k">Link clicks</span><span class="v num">{{ total_clicks }}</span></div>
+  <div class="metric"><span class="k">Reactions</span><span class="v num">{{ total_reactions }}</span></div>
 </div>
 
 {% if top %}
@@ -31,7 +31,7 @@
   <div class="card-head"><div><h2>All published posts</h2></div></div>
   {% if rows %}
   <div class="table-wrap">
-  <table class="table stack">
+  <table class="table rows-sm">
     <thead><tr><th>Published</th><th>Channel</th><th>Topic</th><th class="right">Clicks</th><th class="right">Reactions</th><th class="hide-sm">Email</th></tr></thead>
     <tbody>
     {% for r in rows %}

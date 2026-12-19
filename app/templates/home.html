@@ -4,17 +4,17 @@
 {% block content %}
 <div class="page-head">
   <div>
-    <h1>{{ greeting }}, Priya</h1>
-    <p class="sub">{{ now_local.strftime('%A, %d %B') }}</p>
+    <h1>Overview</h1>
+    <p class="sub">{{ now_local.strftime('%A, %d %B') }} · {{ tz_name }}</p>
   </div>
   <button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button>
 </div>
 
-<div class="grid cols-3 mb">
-  <div class="card stat"><span class="ic green">{{ icon('clock') }}</span><div><div class="v">{{ stats.scheduled }}</div><div class="k">Scheduled this week</div></div></div>
-  <div class="card stat"><span class="ic gold">{{ icon('check-circle') }}</span><div><div class="v">{{ stats.published }}</div><div class="k">Published this week</div></div></div>
-  <div class="card stat"><span class="ic {{ 'red' if stats.attention else 'blue' }}">{{ icon('alert' if stats.attention else 'inbox') }}</span>
-    <div><div class="v">{{ stats.attention if stats.attention else stats.drafts }}</div><div class="k">{{ 'Need your attention' if stats.attention else 'Drafts to review' }}</div></div></div>
+<div class="card metrics mb">
+  <div class="metric"><span class="k">Scheduled this week</span><span class="v num">{{ stats.scheduled }}</span></div>
+  <div class="metric"><span class="k">Published this week</span><span class="v num">{{ stats.published }}</span></div>
+  <div class="metric"><span class="k">Drafts to review</span><span class="v num">{{ stats.drafts }}</span></div>
+  <div class="metric{{ ' alert' if stats.attention }}"><span class="k">Needs attention</span><span class="v num">{{ stats.attention }}</span></div>
 </div>
 
 <div class="grid cols-main">
