@@ -1,6 +1,6 @@
 # Millet Mama marketing autopilot
 
-Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a busy founder: plan, generate, approve and schedule posts that publish to real **Telegram** and **email** (Brevo) test destinations through their official APIs, with the browser closed. LinkedIn and Instagram are drafted, scheduled and tracked here and posted by hand. Design decisions, failure handling and gaps are in [BUILD_LOG.md](BUILD_LOG.md).
+Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a busy founder: plan, generate, approve and schedule posts that publish to real **Telegram**, **email** (Brevo) and **Discord** test destinations through their official APIs, with the browser closed. LinkedIn and Instagram are drafted, scheduled and tracked here and posted by hand. Design decisions, failure handling and gaps are in [BUILD_LOG.md](BUILD_LOG.md).
 
 ## For reviewers: the ten-minute test
 
@@ -13,6 +13,7 @@ Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a bu
 6. Close the browser. An external cron calls the server every minute; posts go out within about a minute of the time.
 7. Check the destinations:
    - Telegram: the public test channel opens without an account at https://t.me/s/milletmama_test.
+   - Discord (optional third channel): join the test server with https://discord.gg/YwwcGPpEXc and open #general.
    - Email: add your address under **Settings → Newsletter test list** before step 5. Because the sending domain is a free `dpdns.org` name, the email may land in **spam**; Brevo's log in the app still shows it as delivered.
 8. Back in the app: **Activity** shows each send with provider ids and links; **Performance** shows clicks, reactions and email delivery; **Calendar** shows the month.
 

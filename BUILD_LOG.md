@@ -37,7 +37,7 @@ What she needs is not "AI that writes posts". It is a system that:
              └────────┼──────────────────────────────────────────────────┘
                       ├──► Telegram Bot API  (channel post)
                       ├──► Brevo API          (newsletter email)
-                      └──► Discord API        (optional third channel)
+                      └──► Discord API        (third channel, bot in a test server)
  Telegram webhook ──► /webhooks/telegram/<secret>  (channel posts, reaction counts)
  Post readers ──────► /r/<code> tracked link ──► demo shop (click counted)
 ```
@@ -48,7 +48,7 @@ Data model: `Topic → Post` (one per channel) `→ Revision` (every AI draft an
 
 | Decision | Chosen | Considered | Why |
 | --- | --- | --- | --- |
-| Real channels | **Telegram + Email (Brevo)**; Discord optional | Telegram + Discord, Telegram + LinkedIn, Telegram + Instagram | Email serves two company goals (newsletter, repeat purchase). Telegram stands in for the 900-member WhatsApp community; the brand guide treats them as one channel. |
+| Real channels | **Telegram + Email (Brevo)**, plus **Discord** as a third live channel | Telegram + Discord, Telegram + LinkedIn, Telegram + Instagram | Email serves two company goals (newsletter, repeat purchase). Telegram stands in for the 900-member WhatsApp community; the brand guide treats them as one channel. |
 | LinkedIn / Instagram | **Drafted, scheduled and tracked here; Priya posts them** | Publish by API | Checked live on 19 Dec: LinkedIn Page posting and post metrics need the Community Management API, which LinkedIn only grants to registered businesses after review. Instagram needs a Meta app and an image pipeline. Drafting them still removes most of her work and keeps the goal tracker honest. |
 | Email provider | **Brevo** | Resend | Resend rejected the free `dpdns.org` domain ("We don't allow free public domains"). Brevo authenticated `news.milletmama.dpdns.org` (Brevo code, two DKIM records, DMARC). |
 | Domain | `milletmama.dpdns.org` (DigitalPlat, free) | Paid domain | Project must stay free. Cost: deliverability (see section 6). |
@@ -115,6 +115,8 @@ Run against the deployed app (Render + Neon + cron-job.org), not a local copy.
 | Telegram published | 17:54:13 | 1 attempt, message 2, https://t.me/milletmama_test/2 (public at https://t.me/s/milletmama_test) |
 | Newsletter published | 17:54:13 | 1 attempt, Brevo message id `<202612191224.90795573746@smtp-relay.mailin.fr>`; Brevo event log for the delivery tag: requested 1, delivered 1, bounces 0 |
 
+Discord, live (19 Dec): a post went through the normal path (topic → draft → approve → schedule → scheduler) to the test server's #general on the first attempt. The duplicate guard was then checked against the real API: sending the same delivery twice with the same `nonce` and `enforce_nonce` returned the same message id, and the channel holds one copy.
+
 ## 6. What didn't work, and where I corrected the AI
 
 - **LinkedIn**: the first plan treated LinkedIn as a possible starting channel. Checked live on 19 Dec in the developer portal: Page posting and post metrics require the Community Management API, which needs a registered legal business and a review. Fictional Millet Mama can't honestly pass that. LinkedIn became a drafted channel.
@@ -122,6 +124,7 @@ Run against the deployed app (Render + Neon + cron-job.org), not a local copy.
 - **Free domain → spam folder**: the first real newsletter was *delivered* (Brevo log: requested 1, delivered 1) but landed in Gmail spam: brand-new domain, free public suffix, shared IPs, and links that pointed at `localhost` from a local run. Reviewers are told to check spam. The real fix is a paid domain with some sending history.
 - **The model was wrong about facts**: a real draft called Millet Namkeen Mix "no maida"; the data only says that about Ragi Chips and Ragi Choco Cookies. Added a rule that blocks it. The AI's own "risk: low" label also said "no prices" on a draft that had a price, which is why the label is only one of several autopilot conditions, never the decider.
 - **The model invents stories**: a quality pass on the founder-story topics (T14 "The batch we threw away", T19 "Our first 100 orders…") produced fluent posts about things that never happened ("we almost threw it out… we didn't discard it", invented moisture and temperature checks), labelled "low" risk. Story pillars (Founder journey, Behind the scenes) now get a stricter prompt (write the reflection, don't invent events; at most one `[[confirm: …]]` placeholder), are always at least medium risk whatever the model says, and are never eligible for autopilot.
+- **Discord links**: Create Message responses don't include the server id, so the first live post's link fell back to `@me` and didn't open. The adapter now looks the server up once and caches it.
 - **Retired model**: `gemini-2.5-flash` now returns 404 "no longer available to new users", and `gemini-flash-latest` returned 503 under load. Default is now `gemini-3.5-flash-lite` with a fallback chain.
 - **Bugs caught by tests**: editing a just-scheduled post didn't cancel it (the new delivery wasn't linked back to its post in memory); the brand checker missed "keeps your blood sugar in check" and accepted ₹149 for the cookies because it was another product's price.
 - **Bug caught by watching logs**: generation ran inside an async handler and blocked the whole server, including the scheduler tick, for the length of a model call. Moved to a worker thread.
