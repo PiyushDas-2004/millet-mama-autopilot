@@ -41,9 +41,23 @@ def snowflake_for(ts: datetime) -> int:
     return max(0, (ms - DISCORD_EPOCH_MS) << 22)
 
 
+def _guild_for(cid: str) -> str | None:
+    """The server id for the channel. Create Message responses usually omit
+    guild_id, so look it up once per process and cache it."""
+    if cid not in _guild_cache:
+        try:
+            with client() as c:
+                r = c.get(f"{API}/channels/{cid}", headers=_headers(), timeout=10)
+            if r.status_code == 200 and r.json().get("guild_id"):
+                _guild_cache[cid] = str(r.json()["guild_id"])
+        except httpx.HTTPError:
+            return None
+    return _guild_cache.get(cid)
+
+
 def message_url(message_id: str) -> str:
     cid = config.settings.discord_channel_id
-    guild = _guild_cache.get(cid, "@me")
+    guild = _guild_for(cid) or "@me"
     return f"https://discord.com/channels/{guild}/{cid}/{message_id}"
 
 
