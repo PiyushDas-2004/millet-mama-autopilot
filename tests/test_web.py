@@ -127,3 +127,23 @@ def test_healthz_reports_scheduler_heartbeat(client):
     client.post("/internal/tick", headers={"x-tick-secret": "tick"})
     h = client.get("/healthz").json()
     assert h["scheduler"] == "running" and h["last_tick_seconds_ago"] < 5
+
+
+def test_weekly_cap_prompt_then_override_in_the_browser_flow(client, db):
+    """Reviewer path when another Telegram post exists that week: one extra tick, no dead end."""
+    client.post("/login", data={"password": "test-pass"})
+    ids = []
+    for title in ("First chai break", "Second chai break"):
+        tid = client.post("/api/topics", json={"title": title, "pillar": "Snack moments"}, headers=API).json()["id"]
+        (p,) = client.post(f"/api/topics/{tid}/generate", json={"channels": ["telegram"]}, headers=API).json()["posts"]
+        client.post(f"/api/posts/{p['id']}/approve", json={"revision_id": p["current_revision"]["id"]}, headers=API)
+        ids.append((tid, p["id"]))
+    at = to_local(utcnow() + timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M")
+    (t1, p1), (t2, p2) = ids
+    client.post(f"/api/posts/{p1}/schedule", data={"at": at, "next": f"/topics/{t1}"})
+    r = client.post(f"/api/posts/{p2}/schedule", data={"at": at, "next": f"/topics/{t2}"}, follow_redirects=False)
+    page = client.get(r.headers["location"])
+    assert "one Telegram post a week" in page.text
+    assert 'name="override_cap"' in page.text
+    client.post(f"/api/posts/{p2}/schedule", data={"at": at, "override_cap": "1", "next": f"/topics/{t2}"})
+    assert db.query(Delivery).filter_by(post_id=p2).one().status == "scheduled"
