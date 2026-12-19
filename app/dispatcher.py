@@ -70,6 +70,7 @@ def _label(d: Delivery) -> str:
 # ------------------------------------------------------------------ tick ---
 def tick(db: Session, now: datetime | None = None, limit: int = 20) -> dict:
     now = now or utcnow()
+    db.merge(Setting(key="last_tick_at", value=now.isoformat()))  # scheduler heartbeat
     summary = {"missed": 0, "recovered": 0, "claimed": 0, "published": 0, "failed": 0, "held": 0}
     summary["missed"] = _mark_missed(db, now)
     summary["recovered"] = _recover_stale(db, now)

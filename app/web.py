@@ -30,7 +30,7 @@ from app.content import check_revision, render, tracked_url
 from app.db import get_db, utcnow
 from app.models import (
     API_CHANNELS, CHANNEL_LABELS, CHANNELS, MANUAL_CHANNELS, Alert, ChannelState, Delivery, LinkClick,
-    MetricSnapshot, Pillar, Post, Product, Revision, Subscriber, TelegramChannelPost, Topic, WebhookEvent,
+    MetricSnapshot, Pillar, Post, Product, Revision, Setting, Subscriber, TelegramChannelPost, Topic, WebhookEvent,
 )
 from app.seed import seed
 from app.timeutil import fmt, local_input_to_utc, local_today, to_local
@@ -58,6 +58,7 @@ STATUS_LABELS = {
     "needs_review": "Check needed", "missed": "Missed", "cancelled": "Cancelled", "due_manual": "Post it now",
 }
 templates.env.filters["fmt"] = fmt
+templates.env.filters["isotime"] = lambda v: fmt(datetime.fromisoformat(v)) if v else ""
 templates.env.filters["first_sentence"] = lambda t: (t or "").split(". ")[0].rstrip(".") + "." if t else ""
 templates.env.globals.update(CHANNEL_LABELS=CHANNEL_LABELS, STATUS_LABELS=STATUS_LABELS,
                              API_CHANNELS=API_CHANNELS, MANUAL_CHANNELS=MANUAL_CHANNELS)
@@ -198,8 +199,15 @@ def _parse_when(value: str) -> datetime:
 # ---------------------------------------------------------------- public ---
 @app.get("/healthz")
 def healthz(db: Session = Depends(get_db)):
+    """Public health check. Shows whether the external cron is reaching the
+    scheduler: last_tick_seconds_ago should stay under ~60."""
     db.execute(select(1))
-    return {"ok": True, "time": utcnow().isoformat() + "Z"}
+    now = utcnow()
+    last = db.get(Setting, "last_tick_at")
+    ago = int((now - datetime.fromisoformat(last.value)).total_seconds()) if last and last.value else None
+    return {"ok": True, "time": now.isoformat() + "Z",
+            "last_tick_at": (last.value + "Z") if last and last.value else None,
+            "last_tick_seconds_ago": ago, "scheduler": "running" if ago is not None and ago < 180 else "idle"}
 
 
 @app.get("/r/{code}")
@@ -412,6 +420,7 @@ def settings_page(request: Request, db: Session = Depends(get_db), user: str = D
     return templates.TemplateResponse(request, "settings.html", _ctx(
         request, db, states=states, configured=configured, autopilot=automation.enabled(db),
         subscribers=db.scalars(select(Subscriber).order_by(Subscriber.id)).all(),
+        last_tick=db.get(Setting, "last_tick_at"),
         llm=f"{config.settings.llm_provider} ({config.settings.ollama_model if config.settings.llm_provider == 'ollama' else config.settings.llm_model})",
         webhook_url=f"{config.settings.public_base_url}/webhooks/telegram/<secret>"))
 

@@ -120,3 +120,10 @@ def test_pages_render_with_failures_and_published(client, db, providers):
     for path in ["/", "/calendar", "/calendar?view=week", "/topics", f"/topics/{t}", "/activity", "/performance", "/settings"]:
         r = client.get(path)
         assert r.status_code == 200, (path, r.text[:300])
+
+
+def test_healthz_reports_scheduler_heartbeat(client):
+    assert client.get("/healthz").json()["scheduler"] == "idle"
+    client.post("/internal/tick", headers={"x-tick-secret": "tick"})
+    h = client.get("/healthz").json()
+    assert h["scheduler"] == "running" and h["last_tick_seconds_ago"] < 5
