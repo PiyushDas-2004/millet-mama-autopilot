@@ -192,3 +192,11 @@ def test_codex_findings_block(text, code):
 ])
 def test_ordinary_copy_is_not_blocked(text):
     assert not check(text, "telegram").blocked
+
+
+def test_newsletter_tip_detected_in_plain_words():
+    body = ("Our Ragi Choco Cookies launch on 15 January. If you want a simple snack idea this week, "
+            "try mixing a handful of Millet Namkeen Mix with fresh curd. ") * 6
+    codes = {i.code for i in check(body, "email", subject="New treats coming soon").warnings}
+    assert "B11_SECTIONS" not in codes
+    assert "B11_SECTIONS" in {i.code for i in check("Our cookies are here. " * 30, "email", subject="Hello").warnings}

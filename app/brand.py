@@ -419,7 +419,7 @@ def check(
                 add(Issue("B01_HINGLISH", WARN, f"Hinglish (\"{m.group(0)}\") is not used on {channel.title()}. Keep it to simple English.", _excerpt(body, m)))
         if channel == "linkedin" and not FIRST_PERSON.search(body):
             add(Issue("B10_FIRST_PERSON", WARN, "LinkedIn posts are in Priya's own voice: write in the first person."))
-        if channel == "email" and not re.search(r"\b(?:recipe|tip|try this|how to)\b", low):
+        if channel == "email" and not re.search(r"\b(?:recipes?|tips?|how to|snack idea|try (?:this|mixing|pairing|adding|it|them|making)|pair (?:it|them) with)\b", low):
             add(Issue("B11_SECTIONS", WARN, "The newsletter should include one recipe or tip."))
     return res
 
