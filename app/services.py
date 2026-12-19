@@ -104,6 +104,9 @@ def generate(db: Session, topic: Topic, channels: list[str]) -> list[Post]:
             out.append(post)
             continue
         post.generation_error = None
+        if pillar.name in llm.STORY_PILLARS and d.risk == "low":
+            # Stories describe what really happened: never "low", whatever the model says.
+            d.risk, d.risk_reason = "medium", (d.risk_reason + " (Raised to medium: a story only the founder can confirm.)").strip()
         notes = d.risk_reason
         if d.needs_founder_input:
             notes += " | Needs your input: " + "; ".join(d.needs_founder_input)

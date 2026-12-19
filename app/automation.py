@@ -2,8 +2,8 @@
 
 Off by default. When the founder turns it on, a freshly generated draft is
 approved and scheduled automatically only if ALL of these hold:
-  - pillar is Millet 101, Snack moments or Behind the scenes (no offers,
-    launches or founder stories, which carry facts only she can vouch for);
+  - pillar is Millet 101 or Snack moments (no offers, launches, behind-the-
+    scenes or founder stories, which carry facts only she can vouch for);
   - the brand checker finds no blocks AND no warnings;
   - no price, discount, number of any kind, placeholder or customer content;
   - the AI labelled it "low" risk;
@@ -24,7 +24,8 @@ from app.content import check_revision
 from app.db import utcnow
 from app.models import Delivery, Post, Revision, Setting
 
-LOW_RISK_PILLARS = {"Millet 101", "Snack moments", "Behind the scenes"}
+# Behind-the-scenes and founder stories describe things only Priya knows happened.
+LOW_RISK_PILLARS = {"Millet 101", "Snack moments"}
 DEFAULT_SLOT = {"discord": (10, 0), "telegram": (18, 0)}  # local time
 DIGITS = re.compile(r"\d")
 

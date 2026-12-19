@@ -88,6 +88,16 @@ Style: warm, a little cheeky, simple English, short sentences, one idea per post
 Risk label: "low" only for everyday content with no prices, offers, product claims beyond the table, or placeholders; "medium" for offers, prices or launches; "high" if anything touches health, customers or other sensitive ground."""
 
 
+STORY_PILLARS = {"Founder journey", "Behind the scenes"}
+STORY_RULE = (
+    "\nThis is a story only the founder can tell. Do not invent what happened: no made-up events, "
+    "decisions, conversations, numbers, dates, people or outcomes beyond the topic title and her notes. "
+    "Write the reflection and the lesson around the topic as given. If the post cannot work without one "
+    "specific detail, add a single placeholder like [[confirm: what went wrong with the batch]]. "
+    "List in needs_founder_input what she should add or check. Risk is at least \"medium\".\n"
+)
+
+
 class LLMError(Exception):
     """Generation failed. The message is safe to show to the founder."""
 
@@ -122,6 +132,7 @@ def build_prompt(topic, pillar, channel: str, products, focus_product=None) -> t
         f"Topic: {topic.title}\n"
         + (f"Focus product: {focus_product.sku} {focus_product.name}\n" if focus_product else "")
         + (f"Founder's notes (facts you may use): {topic.notes}\n" if topic.notes else "Founder's notes: none\n")
+        + (STORY_RULE if pillar.name in STORY_PILLARS else "")
         + f"\nProduct table (the only product facts you may use):\n{_products_table(products)}\n"
     )
     return system, user

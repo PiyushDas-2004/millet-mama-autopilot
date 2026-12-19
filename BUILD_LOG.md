@@ -86,7 +86,7 @@ Failures on one channel never affect the other: each channel is its own delivery
 
 ## 5. Cases handled (and tested)
 
-`tests/` has 104 automated tests. The mapping to `coordination/ACCEPTANCE.md`:
+`tests/` has 106 automated tests. The mapping to `coordination/ACCEPTANCE.md`:
 
 - **P01 / A09**: schedule both channels ten minutes ahead, nothing sends early, both publish once on time, a second tick does not resend; a double claim is impossible.
 - **P03 / A10 / A11**: revoked Telegram token fails visibly with a reconnect action while Discord publishes; rate limit retries; transient errors give up after 5 attempts; after reconnect, Retry sends exactly one post.
@@ -121,6 +121,7 @@ Run against the deployed app (Render + Neon + cron-job.org), not a local copy.
 - **Resend refused the free domain**: switched to Brevo, which authenticated it.
 - **Free domain → spam folder**: the first real newsletter was *delivered* (Brevo log: requested 1, delivered 1) but landed in Gmail spam: brand-new domain, free public suffix, shared IPs, and links that pointed at `localhost` from a local run. Reviewers are told to check spam. The real fix is a paid domain with some sending history.
 - **The model was wrong about facts**: a real draft called Millet Namkeen Mix "no maida"; the data only says that about Ragi Chips and Ragi Choco Cookies. Added a rule that blocks it. The AI's own "risk: low" label also said "no prices" on a draft that had a price, which is why the label is only one of several autopilot conditions, never the decider.
+- **The model invents stories**: a quality pass on the founder-story topics (T14 "The batch we threw away", T19 "Our first 100 orders…") produced fluent posts about things that never happened ("we almost threw it out… we didn't discard it", invented moisture and temperature checks), labelled "low" risk. Story pillars (Founder journey, Behind the scenes) now get a stricter prompt (write the reflection, don't invent events; at most one `[[confirm: …]]` placeholder), are always at least medium risk whatever the model says, and are never eligible for autopilot.
 - **Retired model**: `gemini-2.5-flash` now returns 404 "no longer available to new users", and `gemini-flash-latest` returned 503 under load. Default is now `gemini-3.5-flash-lite` with a fallback chain.
 - **Bugs caught by tests**: editing a just-scheduled post didn't cancel it (the new delivery wasn't linked back to its post in memory); the brand checker missed "keeps your blood sugar in check" and accepted ₹149 for the cookies because it was another product's price.
 - **Bug caught by watching logs**: generation ran inside an async handler and blocked the whole server, including the scheduler tick, for the length of a model call. Moved to a worker thread.

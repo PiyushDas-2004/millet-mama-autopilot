@@ -347,3 +347,17 @@ def test_no_alert_email_when_not_configured_or_all_good(db, providers, fake_llm,
     assert dispatcher.tick(db)["notices"] == 0
     monkeypatch.setattr(config.settings, "alert_email", "founder@example.org")
     assert dispatcher.tick(db)["notices"] == 0  # nothing new happened
+
+
+@pytest.mark.parametrize("pillar", ["Behind the scenes", "Founder journey"])
+def test_story_topics_are_never_low_risk_or_autopiloted(db, providers, fake_llm, pillar):
+    """A03: the model invents events on story topics, so these always wait for Priya."""
+    from app import automation
+    from app.models import Revision
+    automation.set_enabled(db, True)
+    t = services.create_topic(db, f"A small kitchen mistake we learned from ({pillar})", pillar)
+    (p,) = services.generate(db, t, ["telegram"])
+    rev = db.get(Revision, p.current_revision_id)
+    assert rev.ai_risk == "medium"
+    assert p.delivery is None and p.approved_revision_id is None
+    assert not automation.eligibility(db, p, rev)[0]
