@@ -242,6 +242,10 @@ form.inline { display: inline; }
   .table .hide-md { display: none; }
   .table .show-md { display: block; }
   .table th, .table td { padding-left: 14px; padding-right: 14px; }
+  .table td.nowrap { white-space: normal; min-width: 76px; }
+}
+@media (max-width: 360px) {
+  .table th, .table td { padding-left: 10px; padding-right: 10px; }
 }
 
 /* ---------- Toolbar / filters ---------- */
