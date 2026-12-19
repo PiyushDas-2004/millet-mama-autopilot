@@ -9,6 +9,7 @@ Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a bu
 3. On the topic page, keep **Telegram** and **Email newsletter** ticked, press **Generate drafts** (about 10–20 seconds).
 4. For each draft: read the brand check and the exact preview, press **Approve version 1** (approval is tied to that exact text; editing it cancels any pending send).
 5. **Schedule**: the time box is pre-filled with ten minutes from now (India time). Press **Schedule** on both.
+   The brand guide allows one Telegram post a week. If another test already posted to Telegram that week, the app says so and shows a **Second Telegram post this week** box: tick it and press **Schedule** again.
 6. Close the browser. An external cron calls the server every minute; posts go out within about a minute of the time.
 7. Check the destinations:
    - Telegram: the public test channel opens without an account at https://t.me/s/milletmama_test.
