@@ -58,5 +58,5 @@ Every page action is also a JSON endpoint (send `X-API-Key: <APP_PASSWORD>` or u
 | POST | `/api/posts/{id}/schedule` | `{"at": "2026-12-20T18:30"}` (IST) or `{"now": 1}` |
 | POST | `/api/posts/{id}/cancel` | cancel a pending send |
 | POST | `/api/deliveries/{id}/retry` · `/mark-live` · `/mark-posted` | recovery actions |
-| GET | `/api/calendar?start=…&end=…` · `/api/performance` · `/api/alerts` | read models |
+| GET | `/api/calendar` (this month; or `?start=…&end=…`) · `/api/performance` · `/api/alerts` | read models |
 | POST | `/internal/tick` | the scheduler (secret header) |

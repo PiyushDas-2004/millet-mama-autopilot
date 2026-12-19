@@ -562,8 +562,15 @@ async def api_delivery_action(delivery_id: int, action: str, request: Request, d
 
 
 @app.get("/api/calendar")
-def api_calendar(start: str, end: str, db: Session = Depends(get_db), user: str = Depends(require_user)):
-    s, e = _parse_when(start), _parse_when(end)
+def api_calendar(start: str = "", end: str = "", db: Session = Depends(get_db), user: str = Depends(require_user)):
+    """Deliveries between start and end (local times or ISO with Z). Defaults to the current local month."""
+    if start and end:
+        s, e = _parse_when(start), _parse_when(end)
+    else:
+        today = to_local(utcnow()).date()
+        first = today.replace(day=1)
+        nxt = (first.replace(year=first.year + 1, month=1) if first.month == 12 else first.replace(month=first.month + 1))
+        s, e = local_input_to_utc(f"{first}T00:00"), local_input_to_utc(f"{nxt}T00:00")
     return [{**_delivery_json(d), "topic": d.post.topic.title, "pillar": d.post.topic.pillar,
              "local_time": fmt(d.scheduled_at)} for d in _deliveries_between(db, s, e)]
 

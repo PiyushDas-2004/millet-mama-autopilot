@@ -147,3 +147,8 @@ def test_weekly_cap_prompt_then_override_in_the_browser_flow(client, db):
     assert 'name="override_cap"' in page.text
     client.post(f"/api/posts/{p2}/schedule", data={"at": at, "override_cap": "1", "next": f"/topics/{t2}"})
     assert db.query(Delivery).filter_by(post_id=p2).one().status == "scheduled"
+
+
+def test_calendar_api_defaults_to_this_month(client):
+    r = client.get("/api/calendar", headers=API)
+    assert r.status_code == 200 and isinstance(r.json(), list)
