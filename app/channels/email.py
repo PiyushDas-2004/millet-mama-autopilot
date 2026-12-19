@@ -55,6 +55,22 @@ def _classify(r: httpx.Response) -> PublishResult:
     return PublishResult(PERMANENT, http_status=s, detail=detail)
 
 
+def send_notice(subject: str, text: str) -> bool:
+    """Email the founder an alert. Best effort: never raises, short timeout."""
+    s = config.settings
+    if not (configured() and s.alert_email):
+        return False
+    body = {"sender": {"name": s.email_from_name, "email": s.email_from_address},
+            "to": [{"email": s.alert_email}], "subject": subject[:90], "textContent": text,
+            "tags": ["alert"]}
+    try:
+        with client() as c:
+            r = c.post(f"{API}/smtp/email", json=body, headers=_headers(), timeout=10)
+        return r.status_code in (200, 201, 202)
+    except Exception:  # noqa: BLE001 - an alert must never break the scheduler
+        return False
+
+
 def already_accepted(tag: str) -> set[str] | None:
     """Emails Brevo has already accepted for this delivery tag (None = could not check)."""
     try:

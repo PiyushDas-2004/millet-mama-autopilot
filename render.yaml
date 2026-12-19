@@ -43,6 +43,8 @@ services:
         value: Millet Mama
       - key: EMAIL_FROM_ADDRESS
         value: hello@news.milletmama.dpdns.org
+      - key: ALERT_EMAIL
+        sync: false
       - key: DISCORD_BOT_TOKEN
         sync: false
       - key: DISCORD_CHANNEL_ID

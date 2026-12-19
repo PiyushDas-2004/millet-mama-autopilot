@@ -47,6 +47,28 @@ DUE_STATUSES = ("scheduled", "retry_wait")
 # ---------------------------------------------------------------- alerts ---
 def add_alert(db: Session, level: str, message: str, channel: str | None = None, delivery_id: int | None = None) -> None:
     db.add(Alert(level=level, message=message, channel=channel, delivery_id=delivery_id))
+    # Emailed after the tick commits, so a notice never describes a rolled-back state.
+    db.info.setdefault("notices", []).append((level, message))
+
+
+NOTICE_SUBJECT = {"error": "Needs action", "warning": "Needs a check", "info": "Reminder"}
+
+
+def send_notices(db: Session, limit: int = 5) -> int:
+    """Email queued alerts to ALERT_EMAIL (the founder may not have the app open)."""
+    notices = db.info.pop("notices", [])
+    if not notices or not config.settings.alert_email:
+        return 0
+    sent = 0
+    link = f"{config.settings.public_base_url}/activity"
+    for level, message in notices[:limit]:
+        subject = f"Millet Mama · {NOTICE_SUBJECT.get(level, 'Alert')}: {message}"
+        text = f"{message}\n\nOpen Activity to see details and act on it: {link}\n\n— Millet Mama marketing autopilot"
+        sent += email_ch.send_notice(subject, text)
+    if len(notices) > limit:
+        email_ch.send_notice(f"Millet Mama · {len(notices) - limit} more alerts",
+                             f"{len(notices) - limit} more alerts are waiting in Activity: {link}")
+    return sent
 
 
 def resolve_alerts(db: Session, delivery_id: int) -> None:
@@ -91,6 +113,7 @@ def tick(db: Session, now: datetime | None = None, limit: int = 20) -> dict:
             summary["held"] += 1
     _maybe_refresh_metrics(db, now)
     db.commit()
+    summary["notices"] = send_notices(db)
     return summary
 
 

@@ -86,6 +86,7 @@
       <dt>Draft writer</dt><dd>{{ llm }}</dd>
       <dt>Scheduler</dt><dd>An external cron calls <code>/internal/tick</code> every minute. Posts go out within about a minute; anything over 30 minutes late is held, not fired.</dd>
       <dt>Last scheduler run</dt><dd>{% if last_tick and last_tick.value %}{{ last_tick.value|isotime }}{% else %}<span style="color:var(--red)">never: the cron job isn't reaching the app yet</span>{% endif %}</dd>
+      <dt>Alert emails</dt><dd>{% if alert_email %}Failures, held sends and "post it yourself" reminders are emailed to {{ alert_email }}.{% else %}Off. Set <code>ALERT_EMAIL</code> on the host to get failures by email.{% endif %}</dd>
       <dt>Telegram webhook</dt><dd><code>{{ webhook_url }}</code></dd>
       <dt>Timezone</dt><dd>{{ tz_name }} (stored in UTC)</dd>
     </dl>

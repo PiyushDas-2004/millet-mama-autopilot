@@ -420,7 +420,7 @@ def settings_page(request: Request, db: Session = Depends(get_db), user: str = D
     return templates.TemplateResponse(request, "settings.html", _ctx(
         request, db, states=states, configured=configured, autopilot=automation.enabled(db),
         subscribers=db.scalars(select(Subscriber).order_by(Subscriber.id)).all(),
-        last_tick=db.get(Setting, "last_tick_at"),
+        last_tick=db.get(Setting, "last_tick_at"), alert_email=config.settings.alert_email,
         llm=f"{config.settings.llm_provider} ({config.settings.ollama_model if config.settings.llm_provider == 'ollama' else config.settings.llm_model})",
         webhook_url=f"{config.settings.public_base_url}/webhooks/telegram/<secret>"))
 

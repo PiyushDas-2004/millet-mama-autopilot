@@ -55,6 +55,8 @@ class Settings:
     brevo_api_key: str = field(default_factory=lambda: _env("BREVO_API_KEY"))
     email_from_name: str = field(default_factory=lambda: _env("EMAIL_FROM_NAME", "Millet Mama"))
     email_from_address: str = field(default_factory=lambda: _env("EMAIL_FROM_ADDRESS"))
+    # Where failure alerts and "post it yourself" reminders are emailed (optional).
+    alert_email: str = field(default_factory=lambda: _env("ALERT_EMAIL"))
 
     # Delivery policy
     max_attempts: int = 5

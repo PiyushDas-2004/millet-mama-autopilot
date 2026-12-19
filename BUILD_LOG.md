@@ -66,7 +66,7 @@ The dispatcher runs every minute and does, in order:
 
 1. **Late sends**: anything more than 30 minutes overdue (the scheduler was down) is held as *Missed* with an alert, not fired late.
 2. **Crash recovery**: a delivery stuck in *Publishing* past its 2-minute lease, with an attempt recorded as in flight, means the worker died mid-call. It is treated as *ambiguous* (below), never blindly re-sent.
-3. **Claim**: due deliveries move to *Publishing* with a conditional `UPDATE … WHERE status IN ('scheduled','retry_wait')`. Only one tick can win the row, so overlapping ticks cannot double-send.
+3. **Claim**: due deliveries move to *Publishing* with a conditional `UPDATE` that repeats the full "due" condition (scheduled and its time has come, or waiting to retry and the retry time has come). Only one tick can win the row, so overlapping ticks cannot double-send, and a tick holding a stale list cannot jump a rate-limit wait (found by Codex's independent QA).
 4. **Guard**: the delivery must still point at the approved revision, and the rendered text (with the real tracked link) must pass the brand checker again. Otherwise *Blocked*, with an alert, and no provider call.
 5. **Attempt record**: written and committed before the provider call.
 6. **Outcome**:
@@ -75,16 +75,18 @@ The dispatcher runs every minute and does, in order:
 | --- | --- |
 | Success | *Published*, with the provider's message id and link. Alerts resolve. |
 | Rate limited (429) | Wait the provider's `retry_after`, then retry. |
-| Never reached the provider (connect error), or a gateway error | Retry with backoff 1, 2, 4, 8 minutes, up to 5 attempts, then *Failed* with an alert. |
+| Never reached the provider (connect error); for Discord and email also a 5xx (both are safe to repeat, see below) | Retry with backoff 1, 2, 4, 8 minutes, up to 5 attempts, then *Failed* with an alert. |
 | Token rejected (401) / bot lost rights (403) / channel missing | *Failed*, channel marked as needing reconnection, clear action in the alert. No retry loop against a dead token. After reconnecting, Priya presses **Retry**. |
 | Content rejected (400) | *Failed*: "edit the post and approve again". |
-| **Ambiguous** (timeout after the request was sent, 500/504, worker crash) | **Never blindly re-sent.** Telegram: matched against `channel_post` updates from our webhook; if found, *Published*; otherwise *Check needed* with "It is live" / "Retry" buttons. Discord: re-sent with the same `nonce` + `enforce_nonce` inside Discord's dedupe window; after it, channel history is read first. Email: every message is tagged with the delivery key; a retry reads Brevo's event log and skips recipients already accepted; if the log can't be read, *Check needed*. |
+| **Ambiguous** (timeout after the request was sent, any Telegram 5xx including a gateway 502/503, worker crash) | **Never blindly re-sent.** Telegram: matched against `channel_post` updates from our webhook; if found, *Published*; otherwise *Check needed* with "It is live" / "Retry" buttons. Discord: re-sent with the same `nonce` + `enforce_nonce` inside Discord's dedupe window; after it, channel history is read first. Email: every message is tagged with the delivery key; a retry reads Brevo's event log and skips recipients already accepted; if the log can't be read, *Check needed*. |
 
 Failures on one channel never affect the other: each channel is its own delivery.
 
+**Who finds out.** Every failure, held send and missed slot raises an alert on the Overview and Activity pages, and, if `ALERT_EMAIL` is set, an email to the founder right after the scheduler run, so it is noticed even when nobody has the app open. The same email reminds her when a LinkedIn or Instagram post is due to be posted by hand. Alert emails are best effort and sent after the run commits, so they can never block or undo a publish. (If Brevo itself is the broken part, the alert stays in the app only.)
+
 ## 5. Cases handled (and tested)
 
-`tests/` has 77 automated tests. The mapping to `coordination/ACCEPTANCE.md`:
+`tests/` has 104 automated tests. The mapping to `coordination/ACCEPTANCE.md`:
 
 - **P01 / A09**: schedule both channels ten minutes ahead, nothing sends early, both publish once on time, a second tick does not resend; a double claim is impossible.
 - **P03 / A10 / A11**: revoked Telegram token fails visibly with a reconnect action while Discord publishes; rate limit retries; transient errors give up after 5 attempts; after reconnect, Retry sends exactly one post.

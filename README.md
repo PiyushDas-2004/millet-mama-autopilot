@@ -16,7 +16,7 @@ Pilgrim AI Intern Challenge, Track 01. A small marketing operations app for a bu
    - Email: add your address under **Settings → Newsletter test list** before step 5. Because the sending domain is a free `dpdns.org` name, the email may land in **spam**; Brevo's log in the app still shows it as delivered.
 8. Back in the app: **Activity** shows each send with provider ids and links; **Performance** shows clicks, reactions and email delivery; **Calendar** shows the month.
 
-To see failure handling: **Activity → Run the scheduler now** runs the same code as the cron. Revoking the Telegram token (we can do it with you in the interview) produces a clear "reconnect" failure on Telegram while email still sends.
+To see failure handling: **Activity → Run the scheduler now** runs the same code as the cron. Revoking the Telegram token (we can do it with you in the interview) produces a clear "reconnect" failure on Telegram while email still sends. The founder also gets an email about it (set `ALERT_EMAIL`), so a failure is noticed even when nobody has the app open.
 
 ## Run locally
 

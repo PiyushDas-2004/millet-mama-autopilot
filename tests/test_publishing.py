@@ -323,3 +323,27 @@ def test_a09_stale_candidate_cannot_skip_retry_wait(db, providers, fake_llm):
     assert len(providers.sends("telegram")) == 1
     dispatcher.tick(db, now + minutes(3))
     assert _delivery(db, tg).status == "published"
+
+
+def test_failure_is_emailed_to_the_founder(db, providers, fake_llm, monkeypatch):
+    """P03 'does anyone find out?': an alert email goes out after the tick, not only an in-app banner."""
+    from app import config
+    monkeypatch.setattr(config.settings, "alert_email", "founder@example.org")
+    now = utcnow()
+    providers.telegram_script = [httpx.Response(401, json={"ok": False, "error_code": 401, "description": "Unauthorized"})]
+    _schedule_both(db, now)
+    summary = dispatcher.tick(db, now)
+    notices = [c for c in providers.calls if c[0] == "brevo" and c[3] and c[3].get("tags") == ["alert"]]
+    assert summary["notices"] == 1 and len(notices) == 1
+    assert notices[0][3]["to"] == [{"email": "founder@example.org"}]
+    assert "Telegram" in notices[0][3]["subject"] and "/activity" in notices[0][3]["textContent"]
+
+
+def test_no_alert_email_when_not_configured_or_all_good(db, providers, fake_llm, monkeypatch):
+    from app import config
+    monkeypatch.setattr(config.settings, "alert_email", "")
+    providers.telegram_script = [httpx.Response(401, json={"ok": False, "error_code": 401, "description": "Unauthorized"})]
+    _schedule_both(db, utcnow())
+    assert dispatcher.tick(db)["notices"] == 0
+    monkeypatch.setattr(config.settings, "alert_email", "founder@example.org")
+    assert dispatcher.tick(db)["notices"] == 0  # nothing new happened
