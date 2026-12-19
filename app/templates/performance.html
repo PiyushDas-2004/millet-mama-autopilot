@@ -31,19 +31,19 @@
   <div class="card-head"><div><h2>All published posts</h2></div></div>
   {% if rows %}
   <div class="table-wrap">
-  <table class="table">
+  <table class="table stack">
     <thead><tr><th>Published</th><th>Channel</th><th>Topic</th><th class="right">Clicks</th><th class="right">Reactions</th><th class="hide-sm">Email</th></tr></thead>
     <tbody>
     {% for r in rows %}
       <tr>
-        <td class="nowrap num">{{ r.d.published_at|fmt('%d %b, %I:%M %p') }}</td>
+        <td class="nowrap num" data-label="Published">{{ r.d.published_at|fmt('%d %b, %I:%M %p') }}</td>
         <td>{{ chan(r.d.channel) }}</td>
         <td class="wrap"><a class="title" href="/topics/{{ r.d.post.topic_id }}#post-{{ r.d.post_id }}">{{ r.d.post.topic.title }}</a>
           {% if r.d.provider_url %}<a class="link small" href="{{ r.d.provider_url }}" target="_blank" rel="noopener"> Open</a>{% endif %}
           {% if r.m.notes %}<div class="small faint">{{ r.m.notes|join(' ') }}</div>{% endif %}</td>
-        <td class="right num">{{ r.m.clicks if r.m.clicks is not none else '—' }}</td>
-        <td class="right num">{{ r.m.reactions if r.m.reactions is not none else '—' }}</td>
-        <td class="hide-sm small">{% if r.m.email %}{{ r.m.email.delivered }} delivered · {{ r.m.email.opened }} opened · {{ r.m.email.clicked }} clicked{% if r.m.email.bounced %} · {{ r.m.email.bounced }} bounced{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
+        <td class="right num" data-label="Clicks">{{ r.m.clicks if r.m.clicks is not none else '—' }}</td>
+        <td class="right num" data-label="Reactions">{{ r.m.reactions if r.m.reactions is not none else '—' }}</td>
+        <td class="text small keep-sm" data-label="Email">{% if r.m.email %}{{ r.m.email.delivered }} delivered · {{ r.m.email.opened }} opened · {{ r.m.email.clicked }} clicked{% if r.m.email.bounced %} · {{ r.m.email.bounced }} bounced{% endif %}{% else %}<span class="faint">—</span>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>

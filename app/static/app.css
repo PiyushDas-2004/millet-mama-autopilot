@@ -228,6 +228,16 @@ form.inline { display: inline; }
 .table .text { min-width: 140px; overflow-wrap: anywhere; }
 .table .right { text-align: right; }
 .table .show-md { display: none; }
+@media (max-width: 640px) {
+  /* Phones: each row becomes a small card instead of a sideways-scrolling table. */
+  .table.stack thead { display: none; }
+  .table.stack, .table.stack tbody, .table.stack tr, .table.stack td { display: block; width: 100%; }
+  .table.stack tr { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  .table.stack tr:last-child { border-bottom: 0; }
+  .table.stack td { padding: 3px 0; border: 0; text-align: left; min-width: 0; }
+  .table.stack td.keep-sm { display: block; }
+  .table.stack td[data-label]::before { content: attr(data-label) " · "; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+}
 @media (max-width: 1240px) {
   .table .hide-md { display: none; }
   .table .show-md { display: block; }
