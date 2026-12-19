@@ -227,6 +227,12 @@ form.inline { display: inline; }
 .table .wrap { min-width: 180px; overflow-wrap: anywhere; }
 .table .text { min-width: 140px; overflow-wrap: anywhere; }
 .table .right { text-align: right; }
+.table .show-md { display: none; }
+@media (max-width: 1240px) {
+  .table .hide-md { display: none; }
+  .table .show-md { display: block; }
+  .table th, .table td { padding-left: 14px; padding-right: 14px; }
+}
 
 /* ---------- Toolbar / filters ---------- */
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 20px; }

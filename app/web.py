@@ -659,6 +659,6 @@ async def api_launch(request: Request, db: Session = Depends(get_db), user: str 
 async def api_tick_now(request: Request, db: Session = Depends(get_db), user: str = Depends(require_user)):
     """Run the scheduler once from the UI (useful for 'Send now' demos)."""
     data, is_form = await _payload(request)
-    summary = dispatcher.tick(db)
+    summary = await run_in_threadpool(dispatcher.tick, db)
     return _done(request, is_form, data, summary, f"Scheduler ran: {summary['published']} published, {summary['failed']} failed.",
                  str(data.get("next") or "/"))

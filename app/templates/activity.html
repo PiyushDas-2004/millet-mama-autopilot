@@ -40,19 +40,18 @@
   {% if deliveries %}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Scheduled</th><th>Channel</th><th>Topic</th><th>Status</th><th class="hide-sm right">Tries</th><th class="hide-sm">Result</th></tr></thead>
+    <thead><tr><th>Scheduled</th><th>Channel</th><th>Topic</th><th>Status</th><th class="hide-md right">Tries</th><th class="hide-md">Result</th></tr></thead>
     <tbody>
     {% for d in deliveries %}
+      {% set result %}{% if d.status == 'published' %}{{ d.published_at|fmt('%d %b, %I:%M %p') }}{% if d.provider_url %} · <a class="link" href="{{ d.provider_url }}" target="_blank" rel="noopener">Open</a>{% endif %}{% else %}{{ d.error_message or '—' }}{% endif %}{% endset %}
       <tr>
         <td class="nowrap num">{{ d.scheduled_at|fmt('%d %b, %I:%M %p') }}</td>
         <td>{{ chan(d.channel) }}</td>
-        <td class="wrap"><a class="title" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a></td>
+        <td class="wrap"><a class="title" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a>
+          <div class="show-md small muted" style="margin-top:4px">{{ result }}{% if d.attempts > 1 %} · {{ d.attempts }} tries{% endif %}</div></td>
         <td>{{ status(d.status) }}</td>
-        <td class="hide-sm right num">{{ d.attempts }}</td>
-        <td class="hide-sm text small muted">
-          {% if d.status == 'published' %}{{ d.published_at|fmt('%d %b, %I:%M %p') }}{% if d.provider_url %} · <a class="link" href="{{ d.provider_url }}" target="_blank" rel="noopener">Open</a>{% endif %}
-          {% else %}{{ d.error_message or '—' }}{% endif %}
-        </td>
+        <td class="hide-md right num">{{ d.attempts }}</td>
+        <td class="hide-md text small muted">{{ result }}</td>
       </tr>
     {% endfor %}
     </tbody>
