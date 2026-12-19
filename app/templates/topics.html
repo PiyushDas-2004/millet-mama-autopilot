@@ -3,7 +3,7 @@
 {% block title %}Topics{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Topics</h1><p class="sub">Ideas to post about. Thirty seed topics from the brand pack, plus your own.</p></div>
+  <div><h1>Topics</h1><p class="sub">What you want to post about.</p></div>
   <div class="actions">
     <form method="post" action="/api/campaigns/launch"><button class="btn">{{ icon('flag') }} Plan Ragi Choco launch</button></form>
     <button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button>
@@ -12,7 +12,7 @@
 
 {% if launch %}
 <section class="card mb">
-  <div class="card-head"><div><h2>Ragi Choco Cookies launch · 15 January</h2><p>Teaser, launch day and follow-up. Open each topic to draft it.</p></div></div>
+  <div class="card-head"><div><h2>Ragi Choco launch · 15 January</h2></div></div>
   <ul class="list">
     {% for t in launch %}
     <li><span class="tag num" style="min-width:110px">{{ t.suggested_at|fmt('%a %d %b') }}</span>

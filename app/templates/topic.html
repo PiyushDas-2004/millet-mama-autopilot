@@ -20,7 +20,7 @@
 
 <section class="card mb">
   <form method="post" action="/api/topics/{{ t.id }}/generate" data-busy="Writing drafts…">
-    <div class="card-head"><div><h2>Generate drafts</h2><p>Each channel gets its own format. Telegram and email publish automatically; LinkedIn and Instagram are drafted for you to post.</p></div></div>
+    <div class="card-head"><h2>Channels</h2></div>
     <div class="card-body">
       <div class="chips">
         {% for c in API_CHANNELS + MANUAL_CHANNELS %}
@@ -29,9 +29,8 @@
         {% endfor %}
       </div>
     </div>
-    <div class="card-foot row" style="justify-content:space-between">
-      <span class="small muted">Takes about 10 seconds per channel. Your topic is saved even if a draft fails.</span>
-      <button class="btn btn-primary">{{ icon('sparkles') }} Generate</button>
+    <div class="card-foot row" style="justify-content:flex-end">
+      <button class="btn btn-primary">{{ icon('sparkles') }} Generate drafts</button>
     </div>
   </form>
 </section>
@@ -83,7 +82,7 @@
   {% if rev %}
   <div class="post-body">
     <section>
-      <div class="section-label">Draft <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:500">Use <code>{{ '{{link}}' }}</code> for the tracked shop link</span></div>
+      <div class="section-label">Draft</div>
       <form method="post" action="/api/posts/{{ p.id }}/revisions" class="stack-sm">
         {% if p.channel == 'email' %}
         <label class="field"><span>Subject line</span>
@@ -120,7 +119,7 @@
         {% if rev.ai_notes %}<p class="small muted" style="margin-top:8px">AI note ({{ rev.ai_risk }} risk): {{ rev.ai_notes }}</p>{% endif %}
       </div>
       <div>
-        <div class="section-label">Preview <span class="faint" style="text-transform:none;letter-spacing:0;font-weight:500">exactly what will be sent</span></div>
+        <div class="section-label">Preview</div>
         {% if p.channel == 'email' %}<div class="preview-subject">Subject: <b>{{ rev.subject }}</b></div>{% endif %}
         <div class="preview">{{ c.rendered }}</div>
         {% if p.channel == 'instagram' and rev.visual_idea %}<p class="small muted" style="margin-top:8px"><b>Visual:</b> {{ rev.visual_idea }}</p>{% endif %}
@@ -152,8 +151,7 @@
         {% endif %}
         <button class="btn btn-primary">{{ icon('clock') }} Schedule</button>
         {% if p.channel in API_CHANNELS %}<button class="btn" name="now" value="1" formnovalidate>{{ icon('send') }} Send now</button>{% endif %}
-        <span class="spacer"></span>
-        <span class="small muted">Sends from the server, even with your browser closed.</span>
+
       </form>
     {% endif %}
 

@@ -58,6 +58,7 @@ STATUS_LABELS = {
     "needs_review": "Check needed", "missed": "Missed", "cancelled": "Cancelled", "due_manual": "Post it now",
 }
 templates.env.filters["fmt"] = fmt
+templates.env.filters["first_sentence"] = lambda t: (t or "").split(". ")[0].rstrip(".") + "." if t else ""
 templates.env.globals.update(CHANNEL_LABELS=CHANNEL_LABELS, STATUS_LABELS=STATUS_LABELS,
                              API_CHANNELS=API_CHANNELS, MANUAL_CHANNELS=MANUAL_CHANNELS)
 

@@ -6,8 +6,8 @@
 <title>{% block title %}Millet Mama{% endblock %} · Marketing</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/static/app.css?v=5">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/static/app.css?v=6">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1917'/%3E%3Ctext x='16' y='22' font-family='Arial' font-weight='700' font-size='16' fill='white' text-anchor='middle'%3EM%3C/text%3E%3Ccircle cx='26' cy='26' r='4' fill='%23b45309'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -21,16 +21,14 @@
       <a href="/" class="{{ 'on' if p == '/' }}">{{ icon('home') }} Overview</a>
       <a href="/calendar" class="{{ 'on' if p.startswith('/calendar') }}">{{ icon('calendar') }} Calendar</a>
       <a href="/topics" class="{{ 'on' if p.startswith('/topics') }}">{{ icon('topics') }} Topics</a>
-      <div class="nav-label">Results</div>
       <a href="/activity" class="{{ 'on' if p.startswith('/activity') }}">{{ icon('activity') }} Activity
         {% if alert_items %}<span class="count">{{ alert_items|length }}</span>{% endif %}</a>
       <a href="/performance" class="{{ 'on' if p.startswith('/performance') }}">{{ icon('chart') }} Performance</a>
-      <div class="nav-label">Workspace</div>
       <a href="/settings" class="{{ 'on' if p.startswith('/settings') }}">{{ icon('settings') }} Settings</a>
     </nav>
     <div class="sidebar-foot">
       <span class="avatar">P</span>
-      <span class="who"><b>Priya</b><span>{{ tz_name }}</span></span>
+      <span class="who"><b>Priya</b><span>Founder</span></span>
       <a class="icon-btn" href="/logout" title="Sign out" aria-label="Sign out">{{ icon('logout') }}</a>
     </div>
   </aside>

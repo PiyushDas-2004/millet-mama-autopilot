@@ -3,11 +3,11 @@
 {% block title %}Settings{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Settings</h1><p class="sub">Channels, automation and the newsletter test list.</p></div>
+  <div><h1>Settings</h1></div>
 </div>
 
 <div class="settings-sec">
-  <div><h2>Channels</h2><p class="desc">Tokens live in the server's environment, never on this page. After rotating a revoked token on the host, press Check connections, then Retry on the failed post.</p></div>
+  <div><h2>Channels</h2><p class="desc">Tokens are kept on the server, never in the browser.</p></div>
   <section class="card">
     <div class="card-head"><h2>Connections</h2>
       <form method="post" action="/api/settings/check-connections"><button class="btn btn-sm">{{ icon('refresh', 'sm') }} Check connections</button></form></div>
@@ -34,15 +34,14 @@
       </tbody>
     </table>
     </div>
-    <div class="card-foot row" style="justify-content:space-between">
-      <span class="small muted">Reaction counts on Telegram need the webhook.</span>
+    <div class="card-foot row" style="justify-content:flex-end">
       <form method="post" action="/api/settings/telegram-webhook"><button class="btn btn-sm">Register Telegram webhook</button></form>
     </div>
   </section>
 </div>
 
 <div class="settings-sec">
-  <div><h2>Autopilot</h2><p class="desc">Lets everyday, low-risk posts go out without a click. Off by default.</p></div>
+  <div><h2>Autopilot</h2><p class="desc">Low-risk posts go out without a click.</p></div>
   <section class="card">
     <div class="switch-row">
       <div><b>Autopilot is {{ 'on' if autopilot else 'off' }}</b>
@@ -57,7 +56,7 @@
 </div>
 
 <div class="settings-sec">
-  <div><h2>Newsletter test list</h2><p class="desc">Who receives the newsletter. Add a test inbox to see a real send. New domains often land in spam at first.</p></div>
+  <div><h2>Newsletter test list</h2><p class="desc">Who receives the newsletter.</p></div>
   <section class="card">
     <form method="post" action="/api/subscribers" class="toolbar">
       <div class="left" style="flex:1">
@@ -81,7 +80,7 @@
 </div>
 
 <div class="settings-sec">
-  <div><h2>System</h2><p class="desc">How publishing runs when nobody is online.</p></div>
+  <div><h2>System</h2><p class="desc">How publishing runs.</p></div>
   <section class="card card-body">
     <dl class="kv">
       <dt>Draft writer</dt><dd>{{ llm }}</dd>

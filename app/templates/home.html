@@ -5,86 +5,50 @@
 <div class="page-head">
   <div>
     <h1>{{ greeting }}, Priya</h1>
-    <p class="sub">{{ now_local.strftime('%A, %d %B') }} · Here's what's going out and what needs you.</p>
+    <p class="sub">{{ now_local.strftime('%A, %d %B') }}</p>
   </div>
-  <div class="actions">
-    <a class="btn" href="/calendar">{{ icon('calendar') }} Calendar</a>
-    <button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button>
-  </div>
+  <button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button>
 </div>
 
-<div class="grid cols-4 mb">
-  <div class="card stat"><div class="k">{{ icon('clock', 'sm') }} Scheduled · next 7 days</div><div class="v">{{ stats.scheduled }}</div><div class="d">{{ upcoming|length }} in the queue</div></div>
-  <div class="card stat"><div class="k">{{ icon('check-circle', 'sm') }} Published · last 7 days</div><div class="v">{{ stats.published }}</div><div class="d">across all channels</div></div>
-  <div class="card stat {{ 'alert' if stats.attention }}"><div class="k">{{ icon('alert', 'sm') }} Needs attention</div><div class="v">{{ stats.attention }}</div><div class="d">{{ 'failed or unconfirmed sends' if stats.attention else 'all clear' }}</div></div>
-  <div class="card stat"><div class="k">{{ icon('link', 'sm') }} Link clicks · 7 days</div><div class="v">{{ stats.clicks }}</div><div class="d">people, not link previews</div></div>
+<div class="grid cols-3 mb">
+  <div class="card stat"><span class="ic green">{{ icon('clock') }}</span><div><div class="v">{{ stats.scheduled }}</div><div class="k">Scheduled this week</div></div></div>
+  <div class="card stat"><span class="ic gold">{{ icon('check-circle') }}</span><div><div class="v">{{ stats.published }}</div><div class="k">Published this week</div></div></div>
+  <div class="card stat"><span class="ic {{ 'red' if stats.attention else 'blue' }}">{{ icon('alert' if stats.attention else 'inbox') }}</span>
+    <div><div class="v">{{ stats.attention if stats.attention else stats.drafts }}</div><div class="k">{{ 'Need your attention' if stats.attention else 'Drafts to review' }}</div></div></div>
 </div>
 
 <div class="grid cols-main">
   <div class="stack">
     {% if attention %}
     <section class="card">
-      <div class="card-head"><div><h2>Needs attention</h2><p>Sends that failed, were blocked, or need you to post or confirm.</p></div></div>
+      <div class="card-head"><h2>Needs you</h2></div>
       <ul class="list">
         {% for d in attention %}
-        <li>
-          {{ chmark(d.channel) }}
-          <span class="grow">
-            <a class="title" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a>
-            <span class="meta">{{ d.error_message or '' }}</span>
-          </span>
-          {{ status(d.status) }}
-        </li>
+        <li>{{ chmark(d.channel) }}
+          <span class="grow"><a class="title" href="/topics/{{ d.post.topic_id }}#post-{{ d.post_id }}">{{ d.post.topic.title }}</a>
+            <span class="meta">{{ d.error_message|first_sentence }}</span></span>
+          {{ status(d.status) }}</li>
         {% endfor %}
       </ul>
     </section>
     {% endif %}
 
     <section class="card">
-      <div class="card-head"><div><h2>Drafts to review</h2><p>Approve the exact version you want to send.</p></div>
-        {% if stats.drafts %}<span class="tag">{{ stats.drafts }} waiting</span>{% endif %}</div>
+      <div class="card-head"><h2>Drafts to review</h2></div>
       {% if to_review %}
       <ul class="list">
         {% for p in to_review %}
         <li>{{ chmark(p.channel) }}
           <span class="grow"><a class="title" href="/topics/{{ p.topic_id }}#post-{{ p.id }}">{{ p.topic.title }}</a>
-            <span class="meta">{{ CHANNEL_LABELS[p.channel] }} · {{ p.topic.pillar }}</span></span>
+            <span class="meta">{{ CHANNEL_LABELS[p.channel] }}</span></span>
           <a class="btn btn-sm" href="/topics/{{ p.topic_id }}#post-{{ p.id }}">Review</a></li>
         {% endfor %}
       </ul>
-      {% else %}{{ empty('inbox', 'No drafts waiting. Create a topic or use a suggestion.') }}{% endif %}
+      {% else %}{{ empty('inbox', 'Nothing to review. Start with a new topic.') }}{% endif %}
     </section>
 
     <section class="card">
-      <div class="card-head"><div><h2>Suggested topics</h2><p>From the pillars furthest below their target share this month.</p></div></div>
-      <ul class="list">
-        {% for t in suggestions %}
-        <li><span class="grow"><a class="title" href="/topics/{{ t.id }}">{{ t.title }}</a><span class="meta">{{ t.pillar }}</span></span>
-          <a class="btn btn-sm" href="/topics/{{ t.id }}">{{ icon('sparkles', 'sm') }} Draft</a></li>
-        {% else %}<li class="muted">Every seed topic has been used.</li>{% endfor %}
-      </ul>
-    </section>
-  </div>
-
-  <div class="stack">
-    <section class="card">
-      <div class="card-head"><div><h2>This week's goals</h2><p>From the company's quarterly plan.</p></div></div>
-      {% for g in goals %}
-      {% set pct = ((g.count / g.target * 100) if g.target else 0)|round|int %}
-      <div class="goal">
-        <div class="goal-top">{{ chan(g.channel) }}<b>{{ g.count }}{% if g.kind == 'min' %} / {{ g.target }}{% endif %}</b></div>
-        {% if g.kind == 'min' %}
-        <div class="bar {{ 'ok' if g.ok }}"><i style="width: {{ [pct, 100]|min }}%"></i></div>
-        <div class="note">{{ g.label }} · target {{ g.target }} {{ g.period_label }}</div>
-        {% else %}
-        <div class="note">{{ g.label }} · brand guide allows at most {{ g.target }} {{ g.period_label }}{% if not g.ok %} · <span style="color:var(--red)">over the limit</span>{% endif %}</div>
-        {% endif %}
-      </div>
-      {% endfor %}
-    </section>
-
-    <section class="card">
-      <div class="card-head"><div><h2>Up next</h2><p>Goes out from the server; the browser can be closed.</p></div><a class="btn btn-sm btn-ghost" href="/calendar">View all</a></div>
+      <div class="card-head"><h2>Up next</h2><a class="btn btn-sm btn-ghost" href="/calendar">Calendar {{ icon('right', 'sm') }}</a></div>
       {% if upcoming %}
       <ul class="list">
         {% for d in upcoming %}
@@ -97,6 +61,21 @@
       {% else %}{{ empty('clock', 'Nothing scheduled yet.') }}{% endif %}
     </section>
   </div>
+
+  <section class="card" style="align-self:start">
+    <div class="card-head"><h2>This week's goals</h2></div>
+    {% for g in goals %}
+    {% set pct = ((g.count / g.target * 100) if g.target else 0)|round|int %}
+    <div class="goal">
+      <div class="goal-top">{{ chan(g.channel) }}<b>{{ g.count }}{% if g.kind == 'min' %}<span class="muted" style="font-weight:500"> / {{ g.target }}</span>{% endif %}</b></div>
+      {% if g.kind == 'min' %}
+      <div class="bar {{ 'ok' if g.ok }}"><i style="width: {{ [pct, 100]|min }}%"></i></div>
+      {% else %}
+      <div class="note">At most {{ g.target }} a week{% if not g.ok %} · <span style="color:var(--red)">over</span>{% endif %}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
 </div>
 {{ topic_dialog(pillars, products) }}
 {% endblock %}

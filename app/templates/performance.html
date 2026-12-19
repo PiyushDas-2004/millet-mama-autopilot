@@ -3,44 +3,32 @@
 {% block title %}Performance{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Performance</h1><p class="sub">What we can measure honestly. A dash means not measured, which is different from zero.</p></div>
+  <div><h1>Performance</h1><p class="sub">A dash means not measured, which isn't the same as zero.</p></div>
 </div>
 
 {% set total_clicks = rows | map(attribute='m') | map(attribute='clicks') | reject('none') | sum %}
 {% set total_reactions = rows | map(attribute='m') | map(attribute='reactions') | reject('none') | sum %}
-<div class="grid cols-4 mb">
-  <div class="card stat"><div class="k">{{ icon('check-circle', 'sm') }} Published posts</div><div class="v">{{ rows|length }}</div><div class="d">all time</div></div>
-  <div class="card stat"><div class="k">{{ icon('link', 'sm') }} Link clicks</div><div class="v">{{ total_clicks }}</div><div class="d">tracked shop links</div></div>
-  <div class="card stat"><div class="k">{{ icon('heart', 'sm') }} Reactions</div><div class="v">{{ total_reactions }}</div><div class="d">Telegram and Discord</div></div>
-  <div class="card stat"><div class="k">{{ icon('email', 'sm') }} Newsletters</div><div class="v">{{ rows | selectattr('d.channel', 'equalto', 'email') | list | length }}</div><div class="d">delivery from Brevo</div></div>
+<div class="grid cols-3 mb">
+  <div class="card stat"><span class="ic green">{{ icon('check-circle') }}</span><div><div class="v">{{ rows|length }}</div><div class="k">Published posts</div></div></div>
+  <div class="card stat"><span class="ic gold">{{ icon('link') }}</span><div><div class="v">{{ total_clicks }}</div><div class="k">Link clicks</div></div></div>
+  <div class="card stat"><span class="ic blue">{{ icon('heart') }}</span><div><div class="v">{{ total_reactions }}</div><div class="k">Reactions</div></div></div>
 </div>
 
-<div class="grid cols-2 mb">
-  <section class="card">
-    <div class="card-head"><div><h2>Top posts</h2><p>Ranked by clicks plus reactions.</p></div></div>
-    {% if top %}
-    <ul class="list">
-      {% for r in top %}
-      <li><span class="tag num">#{{ loop.index }}</span>{{ chmark(r.d.channel) }}
-        <span class="grow"><a class="title" href="/topics/{{ r.d.post.topic_id }}#post-{{ r.d.post_id }}">{{ r.d.post.topic.title }}</a><span class="meta">{{ r.d.post.topic.pillar }}</span></span>
-        <b class="num">{{ r.m.score }}</b></li>
-      {% endfor %}
-    </ul>
-    {% else %}{{ empty('chart', 'No measured engagement yet.') }}{% endif %}
-  </section>
-  <section class="card">
-    <div class="card-head"><div><h2>By content pillar</h2><p>Which themes bring people to the shop.</p></div></div>
-    {% if by_pillar %}
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Pillar</th><th class="right">Published</th><th class="right">Clicks</th></tr></thead>
-      <tbody>{% for k, v in by_pillar.items() %}<tr><td>{{ k }}</td><td class="right num">{{ v.posts }}</td><td class="right num">{{ v.clicks }}</td></tr>{% endfor %}</tbody>
-    </table></div>
-    {% else %}{{ empty('chart', 'Nothing published yet.') }}{% endif %}
-  </section>
-</div>
+{% if top %}
+<section class="card mb">
+  <div class="card-head"><h2>Top posts</h2></div>
+  <ul class="list">
+    {% for r in top %}
+    <li><span class="tag num">#{{ loop.index }}</span>{{ chmark(r.d.channel) }}
+      <span class="grow"><a class="title" href="/topics/{{ r.d.post.topic_id }}#post-{{ r.d.post_id }}">{{ r.d.post.topic.title }}</a><span class="meta">{{ r.d.post.topic.pillar }}</span></span>
+      <b class="num">{{ r.m.score }}</b></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <section class="card">
-  <div class="card-head"><div><h2>All published posts</h2><p>Telegram's Bot API gives no view counts; email opens are inflated by privacy proxies, so clicks are the headline.</p></div></div>
+  <div class="card-head"><div><h2>All published posts</h2></div></div>
   {% if rows %}
   <div class="table-wrap">
   <table class="table">

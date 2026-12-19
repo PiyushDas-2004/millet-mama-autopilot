@@ -3,7 +3,7 @@
 {% block title %}Calendar{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Calendar</h1><p class="sub">Every channel in one place. Times in {{ tz_name }}.</p></div>
+  <div><h1>Calendar</h1><p class="sub">All channels · {{ tz_name }}</p></div>
   <div class="actions"><button class="btn btn-primary" data-open="new-topic">{{ icon('plus') }} New topic</button></div>
 </div>
 
@@ -55,7 +55,7 @@
 </section>
 
 <section class="card">
-  <div class="card-head"><div><h2>Content pillar mix</h2><p>{{ 'This month' if view == 'month' else 'This week' }}: planned posts against the target share. The dark mark is the target.</p></div></div>
+  <div class="card-head"><div><h2>Content pillar mix</h2></div></div>
   <div class="card-body">
     {% if mix.total %}
     <div class="mix">

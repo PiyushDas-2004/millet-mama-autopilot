@@ -3,7 +3,7 @@
 {% block title %}Activity{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Activity</h1><p class="sub">Every send, retry and failure, with what happened and what to do.</p></div>
+  <div><h1>Activity</h1><p class="sub">Every send, retry and failure.</p></div>
   <div class="actions">
     <form method="post" action="/api/tick-now"><input type="hidden" name="next" value="/activity"><button class="btn">{{ icon('refresh') }} Run scheduler now</button></form>
   </div>
@@ -11,7 +11,7 @@
 
 {% set open = alerts | selectattr('resolved_at', 'none') | list %}
 <section class="card mb">
-  <div class="card-head"><div><h2>Alerts</h2><p>Failures and posts waiting for you. They resolve on their own when the send succeeds.</p></div>
+  <div class="card-head"><div><h2>Alerts</h2></div>
     {% if open %}<span class="badge st-failed">{{ open|length }} open</span>{% endif %}</div>
   {% if alerts %}
   <ul class="list">
